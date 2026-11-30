@@ -58,3 +58,37 @@
 .photoSelected :global([data-text-drag]) {
   display: none;
 }
+
+/* AI 사진 손질 중인 사진 틀: 반투명 덮개 + 가운데 돌아가는 로딩 표시 */
+.canvas[data-ai-busy="0"] :global(.image-frame-1)::before,
+.canvas[data-ai-busy="1"] :global(.image-frame-2)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(255 255 255 / 55%);
+  pointer-events: none;
+}
+
+.canvas[data-ai-busy="0"] :global(.image-frame-1)::after,
+.canvas[data-ai-busy="1"] :global(.image-frame-2)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 3px solid rgb(0 0 0 / 15%);
+  border-top-color: #ff2d87;
+  border-radius: 50%;
+  animation: aiSpin 0.8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes aiSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

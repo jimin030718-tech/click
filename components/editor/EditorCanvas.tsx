@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
+import { usePhotoAiBusyIndex } from "@/components/editor/PhotoAiTools"
 import styles from "./EditorCanvas.module.css"
 
 // react-moveable은 브라우저에서만 동작하므로 서버에서 미리 그리지 않습니다(ssr: false).
@@ -95,6 +96,8 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   const [photoSelected, setPhotoSelected] = useState(false)
   // 다른 탭(글자·배경·로고)으로 바꾸면 사진 선택 표시는 숨깁니다.
   const photoActive = photoSelected && editorTab === "image"
+  // AI 사진 손질 중인 사진 번호 → 그 사진 틀에 반투명 덮개 + 로딩 표시
+  const aiBusyIndex = usePhotoAiBusyIndex()
 
   const canvasRef = useRef<HTMLDivElement>(null)
   // 창(window)·휠 이벤트 안에서도 항상 최신 값을 쓰도록 ref에 담아 둡니다.
@@ -338,6 +341,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
         photoActive ? styles.photoSelected : ""
       }`}
       data-active-photo={photoActive ? activePhotoIndex : undefined}
+      data-ai-busy={aiBusyIndex ?? undefined}
       onPointerDown={handlePointerDown}
       onDragStart={handleDragStart}
     >

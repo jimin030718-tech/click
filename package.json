@@ -11,6 +11,7 @@
     "db:setup": "node --env-file=.env.local lib/db/setup.mjs"
   },
   "dependencies": {
+    "@fal-ai/client": "^1.11.0",
     "@neondatabase/serverless": "1.0.2",
     "@vercel/blob": "2.8.2",
     "html-to-image": "^1.11.13",
