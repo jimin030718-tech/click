@@ -1,0 +1,64 @@
+/* PhotoAiTools 전용 스타일 (사진 탭의 AI 사진 손질 버튼) */
+
+.tools {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.title {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* 버튼 두 개를 나란히 (휴대폰 폭에서도 반반) */
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.button,
+.restore {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.3;
+  word-break: keep-all;
+  cursor: pointer;
+}
+
+.button {
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+}
+
+.restore {
+  border: 1px solid #999;
+  background: transparent;
+  color: inherit;
+}
+
+.button:disabled,
+.restore:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.error {
+  margin: 0;
+  color: #d92d20;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.note {
+  margin: 0;
+  color: #777;
+  font-size: 10px;
+  line-height: 1.4;
+}

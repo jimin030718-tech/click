@@ -3,6 +3,7 @@
 import { fontCombinations } from "@/lib/styles"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
+import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 
 // 4단계: 편집기(배경·글자·사진·로고 부분 수정)
@@ -15,6 +16,7 @@ export function renderEditorStep(flow: DesignFlowState) {
     step,
     setStep,
     photoPreviews,
+    setPhotoPreviews,
     logoPreview,
     setLogoPreview,
     setSkipLogo,
@@ -406,6 +408,12 @@ export function renderEditorStep(flow: DesignFlowState) {
                   />
                   <span>사진을 드래그해 위치를 조절하세요</span>
                 </div>
+                <PhotoAiTools
+                  photoPreviews={photoPreviews}
+                  setPhotoPreviews={setPhotoPreviews}
+                  activePhotoIndex={activePhotoIndex}
+                  fallbackSrc={`/assets/posters/${poster.type}.jpg`}
+                />
                 <label className="range-control">
                   <span>
                     <b>확대</b>
