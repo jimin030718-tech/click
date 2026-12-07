@@ -81,10 +81,10 @@ test("rejects non-integer and out-of-range palette and slot indices", () => {
 
 test("reference product mode preserves packaging and printed branding and requires a reference", () => {
   const prompt = buildImagePrompt({ ...base, purpose: "reference-product", hasReferenceImage: true })
-  match(prompt, /shape, proportions, materials, packaging design, existing branding, and printed labels/)
-  match(prompt, /Keep logos and lettering already printed on the product intact/)
-  match(prompt, /new logos, or watermarks/)
-  match(prompt, /Adjust lighting, background, and color balance/)
+  match(prompt, /original product identity, silhouette, proportions, packaging design/)
+  match(prompt, /Keep all existing brand marks and printed labels consistent with the source/)
+  match(prompt, /Do not generate advertising slogans, extra typography, watermarks/)
+  match(prompt, /Small improvements to lighting, color balance, clarity, and reflections are allowed/)
   doesNotMatch(prompt, /Default subject/)
   for (const hasReferenceImage of [undefined, false]) {
     const input = { ...base, purpose: "reference-product", hasReferenceImage } as unknown as BuildImagePromptInput
@@ -98,8 +98,8 @@ test("the supplied subject takes priority and keeps Korean and interior line bre
   const extraKeyword = "자연광\n차분한 색감"
   const input = { ...base, imageDescription: `  ${imageDescription}  `, extraKeyword }
   const prompt = buildImagePrompt(input)
-  ok(prompt.includes(`User description:\n${imageDescription}`))
-  ok(prompt.includes(`Additional visual keywords:\n${extraKeyword}`))
+  ok(prompt.includes(JSON.stringify(imageDescription)))
+  ok(prompt.includes(`"Additional visual keywords": ${JSON.stringify(extraKeyword)}`))
   match(prompt, /priority over template styling/)
   doesNotMatch(prompt, /Preserve the original product|Default subject/)
   strictEqual(buildImagePrompt(input), prompt)
@@ -126,7 +126,7 @@ test("all image purposes forbid new copy and watermarks", () => {
     buildImagePrompt({ ...base, purpose: "reference-product", hasReferenceImage: true }),
     buildImagePrompt({ ...base, purpose: "background" }),
   ]
-  for (const prompt of prompts) match(prompt, /Do not add advertising copy, prices, event information, titles, new logos, or watermarks/)
+  for (const prompt of prompts) match(prompt, /advertising (?:copy|slogans).*watermarks/)
 })
 
 test("auto provides neutral styling without claiming image analysis", () => {
@@ -148,4 +148,53 @@ test("non-string descriptive fields report their field name", () => {
       throws(() => buildImagePrompt(input), new RegExp(`${field} must be a string`))
     }
   }
+})
+
+test("commercial source variables are substituted exactly once with separate reference roles", () => {
+  const input = { ...base, purpose: "reference-product", hasReferenceImage: true, imageDescription: "딸기 타르트 $&", paletteIndex: 0 } as const
+  const prompt = buildImagePrompt(input)
+  match(prompt, /authoritative reference/)
+  match(prompt, /딸기 타르트 \$&/)
+  match(prompt, /#F0EFEB and #CAD0CF/)
+  doesNotMatch(prompt, /\{\{|\}\}|separate poster reference/)
+  const withPoster = buildImagePrompt({ ...input, hasPosterReferenceImage: true })
+  match(withPoster, /authoritative reference/)
+  match(withPoster, /separate poster reference supplies visual direction/)
+  match(withPoster, /Do not copy its subject, typography, branding, or layout/)
+  throws(() => buildImagePrompt({ ...input, hasReferenceImage: false, hasPosterReferenceImage: true } as unknown as BuildImagePromptInput), /hasReferenceImage must be true/)
+})
+
+test("food restoration preserves ingredients and quantity within the chosen slot and mood", () => {
+  const prompt = buildImagePrompt({ ...base, templateId: "music-bottom", imageSlotIndex: 1, moodId: "dark", purpose: "reference-product", hasReferenceImage: true, subjectKind: "food" })
+  match(prompt, /actual ingredients, quantity, and natural colors/)
+  match(prompt, /right slot as one tall portrait image/)
+  match(prompt, /Refined, low-key premium photography/)
+  doesNotMatch(prompt, /A4|French chic|left slot/)
+  doesNotMatch(buildImagePrompt(base), /ingredients|appetizing/)
+})
+
+test("text-to-food uses optional visual details without inventing missing fields", () => {
+  const prompt = buildImagePrompt({
+    ...base,
+    subjectKind: "food",
+    imageDescription: "딸기 타르트",
+    subjectDetails: { formAndQuantity: "두 조각", ingredients: "딸기", texture: " ", cameraAngle: "45도" },
+  })
+  match(prompt, /"Shape and quantity": "두 조각"/)
+  match(prompt, /"Ingredients or materials": "딸기"/)
+  match(prompt, /"Camera angle": "45도"/)
+  match(prompt, /Preserve any specified ingredients, shape, and quantity/)
+  doesNotMatch(prompt, /Default subject|"Texture"|"Props"/)
+  match(buildImagePrompt(base), /Default subject:/)
+})
+
+test("validates size and type of optional inputs and rejects credential-shaped data", () => {
+  throws(() => buildImagePrompt({ ...base, imageDescription: " ".repeat(1001) }), /imageDescription.*1000/)
+  throws(() => buildImagePrompt({ ...base, extraKeyword: "a".repeat(301) }), /extraKeyword.*300/)
+  throws(() => buildImagePrompt({ ...base, subjectDetails: { props: "a".repeat(241) } }), /subjectDetails.props.*240/)
+  throws(() => buildImagePrompt({ ...base, subjectDetails: { props: 42 } } as unknown as BuildImagePromptInput), /subjectDetails.props must be a string/)
+  throws(() => buildImagePrompt({ ...base, hasPosterReferenceImage: "true" } as unknown as BuildImagePromptInput), /hasPosterReferenceImage must be a boolean/)
+  throws(() => buildImagePrompt({ ...base, imageDescription: "FAL_KEY=example" }), /without credentials/)
+  throws(() => buildImagePrompt({ ...base, extraKeyword: "Bearer dummy-token" }), /without credentials/)
+  throws(() => buildImagePrompt({ ...base, imageDescription: "{{COMPOSITION}}" }), /template delimiters/)
 })

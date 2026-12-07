@@ -12,18 +12,18 @@ const themeDirections: Readonly<Record<string, ThemeDirection>> = {
 
 const slotDirections = {
   top: [
-    "Fit one nearly square image slot. Keep the focal area centered with breathing room on all sides.",
+    "Fit one nearly square image slot (about 1.01:1 width to height). Keep the focal area centered with breathing room on all sides.",
   ],
   bottom: [
-    "Fit the left slot as one tall portrait image. Keep the focal area near the center and clear of the right edge where the slots meet.",
-    "Fit the right slot as one tall portrait image. Keep the focal area near the center and clear of the left edge where the slots meet.",
+    "Fit the left slot as one tall portrait image (about 0.49:1 width to height). Keep the focal area near the center and clear of the right edge where the slots meet.",
+    "Fit the right slot as one tall portrait image (about 0.49:1 width to height). Keep the focal area near the center and clear of the left edge where the slots meet.",
   ],
   middle: [
-    "Fit the upper slot as one landscape image. Keep important detail in the upper central area and clear of the lower edge and center overlay.",
-    "Fit the lower slot as one landscape image. Keep important detail in the lower central area and clear of the upper edge and center overlay.",
+    "Fit the upper slot as one landscape image (about 1.41:1 width to height). Keep important detail in the upper central area and clear of the lower edge and center overlay.",
+    "Fit the lower slot as one landscape image (about 1.41:1 width to height). Keep important detail in the lower central area and clear of the upper edge and center overlay.",
   ],
   image: [
-    "Fit one square image for a circular crop. Keep the entire focal subject centered well inside the circle and leave generous clearance at the edges and corners.",
+    "Fit one 1:1 square image for a circular crop. Keep the entire focal subject centered well inside the circle and leave generous clearance at the edges and corners.",
   ],
 } as const satisfies Record<LayoutKind, readonly string[]>
 
