@@ -1,4 +1,5 @@
 import { posters, type LayoutKind } from "../lib/posters"
+import { finalPosterTemplates } from "./final/catalog"
 
 type ThemeDirection = { readonly styling: string; readonly defaultSubject: string }
 
@@ -39,6 +40,17 @@ const profiles = new Map<string, ImagePromptProfile>(
     return [id, { themeDirection, slots: slotDirections[layout] }]
   }),
 )
+
+for (const template of finalPosterTemplates) {
+  if (profiles.has(template.id)) throw new Error(`Duplicate template ID: ${template.id}`)
+  profiles.set(template.id, {
+    themeDirection: {
+      styling: "Use a coherent style across the poster's image slots",
+      defaultSubject: "A simple product presentation",
+    },
+    slots: template.imageSlots.map(({ binding }) => binding),
+  })
+}
 
 export function getImagePromptProfile(templateId: string): ImagePromptProfile | undefined {
   return profiles.get(templateId)

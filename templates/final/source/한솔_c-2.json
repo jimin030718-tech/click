@@ -1,0 +1,275 @@
+{
+  "source": "figma",
+  "exportedAt": "2026-10-13T04:59:01.255Z",
+  "file": "한솔님 편집방",
+  "page": "Page 1",
+  "selectionCount": 1,
+  "nodes": [
+    {
+      "id": "18:166",
+      "name": "C형",
+      "type": "FRAME",
+      "width": 1240,
+      "height": 1754,
+      "x": 1769,
+      "y": 1664,
+      "fills": [
+        {
+          "type": "SOLID",
+          "visible": true,
+          "color": "#ffffff"
+        }
+      ],
+      "layoutSizing": {
+        "h": "FIXED",
+        "v": "FIXED"
+      },
+      "constraints": {
+        "h": "MIN",
+        "v": "MIN"
+      },
+      "clipsContent": true,
+      "children": [
+        {
+          "id": "22:31",
+          "width": 620,
+          "height": 877,
+          "x": 0,
+          "y": 0,
+          "name": "photo_1",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "RECTANGLE",
+          "role": "image-slot",
+          "binding": "photo_1",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "cover",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "22:35",
+          "width": 620,
+          "height": 877,
+          "x": 620,
+          "y": 877,
+          "name": "photo_2",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "RECTANGLE",
+          "role": "image-slot",
+          "binding": "photo_2",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "cover",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "22:41",
+          "name": "Rectangle 4",
+          "type": "RECTANGLE",
+          "width": 807,
+          "height": 297,
+          "x": 216,
+          "y": 741,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "22:43",
+          "name": "제목",
+          "type": "TEXT",
+          "width": 203,
+          "height": 133,
+          "x": 518,
+          "y": 823,
+          "characters": "제목",
+          "textAlignHorizontal": "CENTER",
+          "fontSize": 110,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "50:12",
+          "width": 240,
+          "height": 120,
+          "x": 190,
+          "y": 1222,
+          "name": "logo",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "TEXT",
+          "role": "logo-slot",
+          "binding": "logo",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "contain",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "50:15",
+          "width": 240,
+          "height": 120,
+          "x": 838,
+          "y": 300,
+          "name": "logo",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "TEXT",
+          "role": "logo-slot",
+          "binding": "logo",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "contain",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "images": [
+    {
+      "id": "18:166",
+      "name": "C형",
+      "type": "FRAME",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "22:31",
+      "name": "photo_1",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "22:35",
+      "name": "photo_2",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "22:41",
+      "name": "Rectangle 4",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    }
+  ],
+  "templateSchema": {
+    "name": "poster-image-slots",
+    "version": "1.0",
+    "coordinateSpace": "parent-local",
+    "description": "Custom web renderer schema, not a Figma import format. IMAGE nodes are clipped image slots, never decorative shapes. Resolve source from binding; cover-crop to mask. Null source renders empty. Preserve child draw order and parent clipping.",
+    "slotRules": [
+      "image-slot: business photo, fit cover (crop to mask).",
+      "logo-slot: business logo, fit contain (never crop); null source renders empty."
+    ],
+    "layoutNotes": [
+      "Logo slot 50:12 had no logo zone in Figma; a 240x120 box centered on the '로고' text was assumed. Confirm size.",
+      "Logo slot 50:15 had no logo zone in Figma; a 240x120 box centered on the '로고' text was assumed. Confirm size.",
+      "Image slots are drawn first (bottom layer) so boxes and text render on top."
+    ]
+  },
+  "canvas": {
+    "width": 1240,
+    "height": 1754,
+    "clipsContent": true
+  },
+  "imageSlots": [
+    "22:31",
+    "22:35"
+  ],
+  "logoSlots": [
+    "50:12",
+    "50:15"
+  ]
+}

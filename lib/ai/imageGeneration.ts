@@ -2,6 +2,8 @@
 import { createHash } from "node:crypto"
 import { buildImagePrompt, type BuildImagePromptInput } from "./buildImagePrompt"
 import { finishImageAnalysis, selectImageAnalysis, startImageAnalysis } from "./imageAnalysisMood"
+import { getFinalImageComposition } from "../../templates/final/imageCompositionPrompt"
+import type { ImageIntegration } from "../../templates/final/parsePosterTemplate"
 
 type Purpose = BuildImagePromptInput["purpose"]
 type Target = { type: "slot"; index: number } | { type: "background" }
@@ -56,6 +58,7 @@ export interface ImageGenerationAdapter {
   generate(input: {
     requestId: string; purpose: Purpose; prompt: string; target: Target
     productImage?: OwnedImage; posterReference?: OwnedImage
+    composition?: ReturnType<typeof getFinalImageComposition>
   }): Promise<ProviderResult>
 }
 
@@ -67,6 +70,8 @@ export interface ImageGenerationServices {
   } | null>
   usage: ImageGenerationUsage
   adapter: ImageGenerationAdapter
+  /** Enable extensions only when the selected renderer can composite them. */
+  resolveIntegration?(templateId: string, slotIndex: number): ImageIntegration | undefined
   /** Validate provider output with the selected provider's download policy before saving it. */
   storeResult(input: { userId: string; requestId: string; imageUrl: string; target: Target }): Promise<StoredResult>
 }
@@ -165,12 +170,16 @@ export async function generateImage(
   }
 
   let prompt: string
+  let composition: ReturnType<typeof getFinalImageComposition>
   try {
+    const imageIntegration = target.type === "slot" ? services.resolveIntegration?.(input.templateId, target.index) : undefined
+    composition = target.type === "slot" ? getFinalImageComposition(input.templateId, target.index, imageIntegration) : undefined
     const promptInput = {
       templateId: input.templateId, imageSlotIndex: input.imageSlotIndex, moodId, paletteIndex: input.paletteIndex,
       imageDescription: input.imageDescription, subjectDetails: input.subjectDetails,
       extraKeyword: input.extraKeyword, subjectKind: input.subjectKind,
       hasPosterReferenceImage: Boolean(posterReference), moodSelection, productPhotoId: productImage?.versionId,
+      imageIntegration,
     }
     prompt = input.purpose === "reference-product"
       ? buildImagePrompt({ ...promptInput, purpose: input.purpose, hasReferenceImage: true })
@@ -183,7 +192,8 @@ export async function generateImage(
   try {
     reservation = await services.usage.reserve({
       userId, feature: "generate", requestId, target,
-      payloadHash: hashRequest(input, [productImage?.versionId, posterReference?.versionId], prompt),
+      payloadHash: hashRequest(input, [productImage?.versionId, posterReference?.versionId,
+        composition && JSON.stringify([composition.integrationMode, composition.integrationVariant, composition.bleedBounds])], prompt),
     })
   } catch {
     return fail("UNAVAILABLE")
@@ -200,6 +210,7 @@ export async function generateImage(
       requestId, purpose: input.purpose, target, prompt,
       productImage: input.purpose === "reference-product" ? productImage : undefined,
       posterReference,
+      ...(composition ? { composition } : {}),
     })
   } catch {
     outcome = { status: "unknown" }

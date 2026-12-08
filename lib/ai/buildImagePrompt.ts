@@ -1,4 +1,7 @@
 import { getImagePromptProfile } from "../../templates/imagePromptProfiles"
+import { getFinalPosterTemplate } from "../../templates/final/catalog"
+import { describeImageComposition, getFinalImageComposition } from "../../templates/final/imageCompositionPrompt"
+import type { ImageIntegration } from "../../templates/final/parsePosterTemplate"
 import { designMoods, isDesignMoodId } from "../../templates/designMoodPalettes"
 import { commercialProductOriginal } from "../../templates/teamImagePromptSources"
 import { moodPresets } from "../styles"
@@ -31,6 +34,8 @@ export type BuildImagePromptInput = ImagePurpose & {
   productPhotoId?: string
   /** Zero-based. Defaults to the first photo slot. Used for subject images. */
   imageSlotIndex?: number
+  /** Trusted renderer capability and per-slot policy, never copied from an API request. */
+  imageIntegration?: ImageIntegration
   /** A separate image supplied for visual direction, never the source product. */
   hasPosterReferenceImage?: boolean
   subjectKind?: "product" | "food"
@@ -159,7 +164,12 @@ export function buildImagePrompt(input: BuildImagePromptInput): string {
     if (candidateMoodId) artDirection.push(`Palette variation: ${paletteArtDirections[candidateMoodId][paletteIndex]}`)
   }
 
-  const composition = `${profile.slots[slot]} Keep the entire subject within the safe crop area.`
+  const finalTemplate = getFinalPosterTemplate(input.templateId)
+  const placement = purpose !== "background" && finalTemplate
+    ? getFinalImageComposition(input.templateId, slot, input.imageIntegration) : undefined
+  const composition = placement && finalTemplate
+    ? describeImageComposition(placement, finalTemplate.canvas)
+    : `${profile.slots[slot]} Keep the entire subject within the safe crop area.`
   const templateStyling = `Template styling: ${profile.themeDirection.styling}.`
   if (purpose === "reference-product") {
     const variables = {
@@ -185,6 +195,7 @@ export function buildImagePrompt(input: BuildImagePromptInput): string {
     return [
       backgroundDirection,
       "Composition: Use a continuous backdrop with ample quiet space and no distinct focal object. Keep abstract shapes subtle and integrated into the surface. Follow the selected mood and palette ahead of reference cues or user keywords.",
+      finalTemplate ? "Keep contrast and visual noise low wherever the poster overlays its text, logos, or product images." : "",
       ...artDirection,
       hasPosterReferenceImage ? posterReferenceDirection : "",
       userDetails(description, keywords, []),
