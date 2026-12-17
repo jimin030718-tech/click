@@ -15,6 +15,9 @@ import styles from "./LoadBusinessInfo.module.css"
 
 type FormKey = "brandName" | "price" | "info"
 
+/** 채울 수 있는 정보 종류. 최종 템플릿처럼 맞는 칸이 없는 정보는 빼고 넘깁니다. */
+export type FillableInfo = "brandName" | "address" | "contact" | "logo"
+
 type Props = {
   form: Record<FormKey, string>
   updateForm: (key: FormKey, value: string) => void
@@ -22,7 +25,11 @@ type Props = {
   logoPreview: string
   setLogoPreview: (value: string) => void
   skipLogo: boolean
+  /** 채워도 되는 정보 (안 넘기면 전부 = 예전 템플릿과 같음) */
+  fillable?: readonly FillableInfo[]
 }
+
+const ALL_FILLABLE: readonly FillableInfo[] = ["brandName", "address", "contact", "logo"]
 
 // 저장된 로고 주소 → 미리보기용 data URL (편집기·내보내기가 지금처럼 동작하도록)
 async function logoToDataUrl(url: string) {
@@ -56,7 +63,9 @@ export default function LoadBusinessInfo({
   logoPreview,
   setLogoPreview,
   skipLogo,
+  fillable = ALL_FILLABLE,
 }: Props) {
+  const can = (info: FillableInfo) => fillable.includes(info)
   const [message, setMessage] = useState<{ text: string; empty?: boolean } | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -70,20 +79,20 @@ export default function LoadBusinessInfo({
       }
 
       const filled: string[] = []
-      if (saved.shopName && !form.brandName.trim()) {
+      if (can("brandName") && saved.shopName && !form.brandName.trim()) {
         updateForm("brandName", saved.shopName)
         filled.push("가게 이름")
       }
-      if (saved.address && placeFieldLabel !== "가격" && !form.price.trim()) {
+      if (can("address") && saved.address && placeFieldLabel !== "가격" && !form.price.trim()) {
         updateForm("price", saved.address)
         filled.push("장소")
       }
       const contact = contactLine(saved)
-      if (contact && !form.info.trim()) {
+      if (can("contact") && contact && !form.info.trim()) {
         updateForm("info", contact)
         filled.push("연락처")
       }
-      if (saved.logoUrl && !logoPreview && !skipLogo) {
+      if (can("logo") && saved.logoUrl && !logoPreview && !skipLogo) {
         setLogoPreview(await logoToDataUrl(saved.logoUrl))
         filled.push("로고")
       }

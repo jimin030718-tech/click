@@ -92,3 +92,58 @@
     transform: rotate(360deg);
   }
 }
+
+/* ───────── 최종 템플릿(templates/final) 사진 칸 ─────────
+   사진 칸은 data-slot-index(0~2), 마스크 모양 테두리는 data-slot-outline(0~2) 이름표로 찾습니다. */
+.canvas :global([data-slot-kind="photo"]) {
+  cursor: pointer;
+  user-select: none;
+}
+
+.canvas :global([data-slot-kind] img) {
+  -webkit-user-drag: none;
+}
+
+/* 고른 사진 칸: 마스크 모양 그대로 분홍 테두리 + 끌 수 있다는 표시 */
+.canvas[data-active-photo="0"] :global([data-slot-outline="0"]),
+.canvas[data-active-photo="1"] :global([data-slot-outline="1"]),
+.canvas[data-active-photo="2"] :global([data-slot-outline="2"]) {
+  display: block;
+}
+
+.canvas[data-active-photo="0"] :global([data-slot-index="0"]),
+.canvas[data-active-photo="1"] :global([data-slot-index="1"]),
+.canvas[data-active-photo="2"] :global([data-slot-index="2"]) {
+  cursor: move;
+  touch-action: none;
+}
+
+/* AI 사진 손질 중인 사진 칸: 반투명 덮개 + 로딩 표시 (마스크 모양 안에만 보임) */
+.canvas[data-ai-busy="0"] :global([data-slot-index="0"])::before,
+.canvas[data-ai-busy="1"] :global([data-slot-index="1"])::before,
+.canvas[data-ai-busy="2"] :global([data-slot-index="2"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(255 255 255 / 55%);
+  pointer-events: none;
+}
+
+.canvas[data-ai-busy="0"] :global([data-slot-index="0"])::after,
+.canvas[data-ai-busy="1"] :global([data-slot-index="1"])::after,
+.canvas[data-ai-busy="2"] :global([data-slot-index="2"])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 3px solid rgb(0 0 0 / 15%);
+  border-top-color: #ff2d87;
+  border-radius: 50%;
+  animation: aiSpin 0.8s linear infinite;
+  pointer-events: none;
+}

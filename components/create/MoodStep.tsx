@@ -4,6 +4,7 @@ import { moodPresets } from "@/lib/styles"
 import { UploadField } from "@/components/ui/UploadField"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
+import { paletteCount, resolvePalette } from "@/components/editor/final/finalPosterStyle"
 
 // 3단계: 분위기·색 조합 선택
 // 상태는 useDesignFlow에 있고, 이 함수는 화면만 그립니다.
@@ -33,7 +34,18 @@ export function renderMoodStep(flow: DesignFlowState) {
     selectPalette,
     goBackStep,
     preview,
+    final,
   } = flow
+
+  // 최종 템플릿은 디자인팀 팔레트(designMoodPalettes) 색을 씁니다. [배경, 주색, 포인트색]
+  // ("AI가 사진에 맞게"는 디자인팀 팔레트에 없어서 modern 첫 팔레트 하나만 보여줍니다.)
+  const palettes: readonly (readonly string[])[] = final
+    ? Array.from({ length: paletteCount(mood) }, (_, index) => {
+        const colors = resolvePalette(mood, index)
+        return [colors.background, colors.main, colors.accent]
+      })
+    : selectedMood.palettes
+  const summaryPalette = final ? palettes[paletteIndex] ?? palettes[0] : selectedPalette
 
     return (
       <main className="workflow-page mood-page">
@@ -131,7 +143,7 @@ export function renderMoodStep(flow: DesignFlowState) {
                 role="radiogroup"
                 aria-label="색상 조합"
               >
-                {selectedMood.palettes.map((palette, index) => (
+                {palettes.map((palette, index) => (
                   <button
                     type="button"
                     role="radio"
@@ -185,12 +197,14 @@ export function renderMoodStep(flow: DesignFlowState) {
             <span>선택한 분위기</span>
             <strong>{selectedMood.title}</strong>
             <div className="summary-palette" aria-label="선택한 색상">
-              {selectedPalette.map((color) => (
+              {summaryPalette.map((color) => (
                 <i key={color} style={{ background: color }} />
               ))}
             </div>
             <p>
-              {poster.label} · {poster.layoutLabel}
+              {final
+                ? `${final.name} · ${final.categoryLabel ?? "새 템플릿"}`
+                : `${poster.label} · ${poster.layoutLabel}`}
             </p>
           </aside>
         </div>

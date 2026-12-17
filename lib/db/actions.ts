@@ -4,7 +4,7 @@
 // - 화면("use client") 파일에서 import 해서 await getMyBusinessInfo() 처럼 부르면 됩니다.
 // - 항상 로그인한 "본인" 정보만 읽고 씁니다. (남의 kakao_id 를 넘겨받지 않아요)
 import { auth } from "@/lib/auth"
-import { posters } from "@/lib/posters"
+import { allTemplateIds } from "@/components/create/templateCatalog"
 import { isDbConfigured, sql, upsertUser } from "@/lib/db"
 import { checkAiQuota, type AiFeature } from "@/lib/db/aiUsage"
 import {
@@ -145,7 +145,8 @@ export async function getMyAiQuota(feature: AiFeature) {
 
 // ── 찜한 템플릿 ─────────────────────────────
 
-const templateIds = new Set(posters.map((poster) => poster.id))
+// 예전 템플릿 + 최종 템플릿(templates/final) ID 모두 찜할 수 있습니다.
+const templateIds = new Set(allTemplateIds)
 
 /** 내 찜 목록 (템플릿 id 배열). 로그인 안 했으면 null */
 export async function getMyFavorites(): Promise<string[] | null> {

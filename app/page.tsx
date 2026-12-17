@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation"
 import { categories, posters } from "@/lib/posters"
 import { TemplateCard } from "@/components/ui/TemplateCard"
+import { FinalTemplateCard } from "@/components/create/FinalTemplateCard"
+import { finalTemplateEntries } from "@/components/create/templateCatalog"
 import { useAppState } from "@/state/AppState"
 
 export default function HomePage() {
@@ -42,6 +44,29 @@ export default function HomePage() {
             >
               {category}
             </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 최종 템플릿 16개 (카테고리가 정해지기 전이라 탭과 상관없이 항상 보입니다) */}
+      <section className="template-section" aria-label="새 템플릿">
+        <div className="section-heading">
+          <div>
+            <span className="section-kicker">NEW</span>
+            <h2>새 템플릿</h2>
+          </div>
+          <p>{finalTemplateEntries.length}개의 템플릿</p>
+        </div>
+
+        <div className="template-grid">
+          {finalTemplateEntries.map((entry) => (
+            <FinalTemplateCard
+              key={entry.id}
+              entry={entry}
+              saved={savedIds.has(entry.id)}
+              onSelect={() => openEditor(entry.id)}
+              onToggleSaved={() => toggleSaved(entry.id)}
+            />
           ))}
         </div>
       </section>

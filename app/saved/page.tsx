@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { posters } from "@/lib/posters"
 import { SavedDesignsPage } from "@/components/screens/SavedPage"
+import { finalTemplateEntries } from "@/components/create/templateCatalog"
 import { useAppState } from "@/state/AppState"
 
 export default function SavedRoute() {
@@ -26,10 +27,12 @@ export default function SavedRoute() {
   if (savedViewIds === null) return <main className="sub-page" />
 
   const savedPosters = posters.filter((poster) => savedViewIds.has(poster.id))
+  const savedFinalEntries = finalTemplateEntries.filter((entry) => savedViewIds.has(entry.id))
 
   return (
     <SavedDesignsPage
       savedPosters={savedPosters}
+      savedFinalEntries={savedFinalEntries}
       savedIds={savedIds}
       onSelect={(id) => {
         setEditorReturnTo("/saved")

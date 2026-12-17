@@ -4,6 +4,9 @@ import { fontCombinations } from "@/lib/styles"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
+import { renderFinalTextPanel } from "@/components/editor/final/FinalTextPanel"
+import { renderFinalPhotoPanel } from "@/components/editor/final/FinalPhotoPanel"
+import { renderFinalLogoPanel } from "@/components/editor/final/FinalLogoPanel"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 
 // 4단계: 편집기(배경·글자·사진·로고 부분 수정)
@@ -12,6 +15,7 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 export function renderEditorStep(flow: DesignFlowState) {
   const {
     poster,
+    final,
     imageSlotCount,
     step,
     setStep,
@@ -202,7 +206,10 @@ export function renderEditorStep(flow: DesignFlowState) {
               </div>
             )}
 
-            {editorTab === "text" && (
+            {/* 최종 템플릿: 글자칸(노드 id)별 패널 */}
+            {editorTab === "text" && final && renderFinalTextPanel(flow, final)}
+
+            {editorTab === "text" && !final && (
               <div className="editor-controls text-controls">
                 <div className="control-heading">
                   <span>
@@ -369,7 +376,11 @@ export function renderEditorStep(flow: DesignFlowState) {
               </div>
             )}
 
-            {editorTab === "image" && (
+            {/* 최종 템플릿: 사진 칸·로고 칸별 패널 */}
+            {editorTab === "image" && final && renderFinalPhotoPanel(flow, final)}
+            {editorTab === "logo" && final && renderFinalLogoPanel(flow, final)}
+
+            {editorTab === "image" && !final && (
               <div className="editor-controls">
                 <div className="control-heading">
                   <span>사진 위치·크기</span>
@@ -447,7 +458,7 @@ export function renderEditorStep(flow: DesignFlowState) {
               </div>
             )}
 
-            {editorTab === "logo" && (
+            {editorTab === "logo" && !final && (
               <div className="editor-controls">
                 <div className="control-heading">
                   <span>로고 수정</span>

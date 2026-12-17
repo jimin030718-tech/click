@@ -7,6 +7,14 @@ import { PosterArtwork } from "@/components/editor/PosterArtwork"
 import { useImageUploads } from "@/components/create/useImageUploads"
 
 import type { Poster } from "@/lib/posters"
+import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
+import { requiredTextNodeId } from "@/components/create/finalTextFields"
+import {
+  DEFAULT_LOGO_TRANSFORM,
+  DEFAULT_TEXT_OVERRIDE,
+  type FinalLogoTransform,
+  type FinalTextOverride,
+} from "@/components/editor/final/finalPosterStyle"
 
 export type PosterForm = {
   eyebrow: string
@@ -26,13 +34,21 @@ export type EditorSnapshot = {
   logoTransform: { x: number; y: number; scale: number }
   backgroundVariation: string
   brightness: number
+  /** 최종 템플릿 글자칸별 입력값 (예전 템플릿은 빈 객체) */
+  finalTexts: Record<string, string>
+  /** 최종 템플릿 글자칸별 위치·크기·색 등 (예전 템플릿은 빈 객체) */
+  finalTextStyles: Record<string, FinalTextOverride>
+  /** 최종 템플릿 로고 칸(slotId)별 위치·크기 (예전 템플릿은 빈 객체) */
+  finalLogoTransforms: Record<string, FinalLogoTransform>
 }
 
 // 디자인 만들기 2~5단계가 함께 쓰는 값(입력 내용, 사진, 로고, 글자 위치, 되돌리기 기록 등)을 모두 여기서 관리합니다.
 // 한 곳에 있기 때문에 단계를 넘겨도 내용이 그대로 유지됩니다.
-export function useDesignFlow(poster: Poster, onBack: () => void) {
-  const imageSlotCount =
-    poster.layout === "bottom" || poster.layout === "middle" ? 2 : 1
+// final: 최종 템플릿(templates/final)일 때만 넘깁니다. 예전 템플릿은 넘기지 않아서 지금과 똑같이 동작합니다.
+export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalTemplateEntry) {
+  const imageSlotCount = final
+    ? final.template.imageSlots.length
+    : poster.layout === "bottom" || poster.layout === "middle" ? 2 : 1
   const [step, setStep] = useState<2 | 3 | 4 | 5>(2)
   const [photoPreviews, setPhotoPreviews] = useState<string[]>(() =>
     Array(imageSlotCount).fill(""),
@@ -70,6 +86,18 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
     info: "",
     brandName: "",
   })
+  // 최종 템플릿 글자칸별 입력값 (키 규칙은 components/create/finalTextFields.ts)
+  const [finalTexts, setFinalTexts] = useState<Record<string, string>>({})
+  // 최종 템플릿 글자칸(노드 id)별 위치·크기·색 등, 지금 고른 글자칸 (편집기 4단계)
+  const [finalTextStyles, setFinalTextStyles] = useState<Record<string, FinalTextOverride>>({})
+  const [selectedFinalText, setSelectedFinalText] = useState<string | null>(() =>
+    final ? requiredTextNodeId(final.template) ?? null : null,
+  )
+  // 최종 템플릿 로고 칸(slotId)별 위치·크기, 지금 고른 로고 칸 (로고 칸이 2개인 템플릿도 각각 따로)
+  const [finalLogoTransforms, setFinalLogoTransforms] = useState<Record<string, FinalLogoTransform>>({})
+  const [selectedFinalLogo, setSelectedFinalLogo] = useState<string | null>(() =>
+    final?.template.logoSlots[0]?.slotId ?? null,
+  )
   const [mood, setMood] = useState("modern")
   const [paletteIndex, setPaletteIndex] = useState(0)
   const [referencePreview, setReferencePreview] = useState("")
@@ -136,6 +164,13 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
       logoTransform: { ...logoTransform },
       backgroundVariation,
       brightness,
+      finalTexts: { ...finalTexts },
+      finalTextStyles: Object.fromEntries(
+        Object.entries(finalTextStyles).map(([key, style]) => [key, { ...style }]),
+      ),
+      finalLogoTransforms: Object.fromEntries(
+        Object.entries(finalLogoTransforms).map(([key, transform]) => [key, { ...transform }]),
+      ),
   })
 
   const restoreEditorSnapshot = (snapshot: EditorSnapshot) => {
@@ -145,6 +180,9 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
     setLogoTransform(snapshot.logoTransform)
     setBackgroundVariation(snapshot.backgroundVariation)
     setBrightness(snapshot.brightness)
+    setFinalTexts(snapshot.finalTexts)
+    setFinalTextStyles(snapshot.finalTextStyles)
+    setFinalLogoTransforms(snapshot.finalLogoTransforms)
   }
 
   const captureUndoSnapshot = () => {
@@ -258,6 +296,41 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
 
   const updateForm = (key: keyof PosterForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  const updateFinalText = (key: string, value: string) => {
+    setFinalTexts((current) => ({ ...current, [key]: value }))
+  }
+
+  // 편집기(4단계)에서 최종 템플릿 글자 내용을 고칠 때 (되돌리기 기록 남김)
+  // mirrorTitle: 대표 글자칸이면 form.title 에도 같이 넣습니다.
+  const editFinalText = (key: string, value: string, mirrorTitle: boolean) => {
+    if ((finalTexts[key] ?? "") === value) return
+    captureUndoSnapshot()
+    updateFinalText(key, value)
+    if (mirrorTitle) updateForm("title", value)
+  }
+
+  // 편집기(4단계)에서 최종 템플릿 로고 칸의 위치·크기를 패널로 바꿀 때 (되돌리기 기록 남김)
+  const updateFinalLogoTransform = (slotId: string, patch: Partial<FinalLogoTransform>) => {
+    const current = { ...DEFAULT_LOGO_TRANSFORM, ...finalLogoTransforms[slotId] }
+    if (Object.entries(patch).every(([key, value]) => current[key as keyof FinalLogoTransform] === value)) return
+    captureUndoSnapshot()
+    setFinalLogoTransforms((transforms) => ({
+      ...transforms,
+      [slotId]: { ...DEFAULT_LOGO_TRANSFORM, ...transforms[slotId], ...patch },
+    }))
+  }
+
+  // 편집기(4단계)에서 최종 템플릿 글자칸의 크기·색·글꼴·정렬을 바꿀 때 (되돌리기 기록 남김)
+  const updateFinalTextStyle = (nodeId: string, patch: Partial<FinalTextOverride>) => {
+    const current = { ...DEFAULT_TEXT_OVERRIDE, ...finalTextStyles[nodeId] }
+    if (Object.entries(patch).every(([key, value]) => current[key as keyof FinalTextOverride] === value)) return
+    captureUndoSnapshot()
+    setFinalTextStyles((styles) => ({
+      ...styles,
+      [nodeId]: { ...DEFAULT_TEXT_OVERRIDE, ...styles[nodeId], ...patch },
+    }))
   }
 
   const formatPrice = (value: string) => {
@@ -532,6 +605,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
   }
   const hasEnteredContent =
     Object.values(form).some((value) => value.trim()) ||
+    Object.values(finalTexts).some((value) => value.trim()) ||
     photoPreviews.some(Boolean) ||
     Boolean(logoPreview) ||
     useAiImage ||
@@ -580,6 +654,21 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
 
   return {
     poster,
+    final,
+    finalTexts,
+    setFinalTexts,
+    updateFinalText,
+    editFinalText,
+    finalTextStyles,
+    setFinalTextStyles,
+    updateFinalTextStyle,
+    selectedFinalText,
+    setSelectedFinalText,
+    finalLogoTransforms,
+    setFinalLogoTransforms,
+    updateFinalLogoTransform,
+    selectedFinalLogo,
+    setSelectedFinalLogo,
     onBack,
     imageSlotCount,
     step,

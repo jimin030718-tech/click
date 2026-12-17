@@ -1,0 +1,72 @@
+/* 4단계 편집기 → 글자 탭 (최종 템플릿) 전용 스타일. 나머지 모양은 예전 글자 탭과 같은 globals.css 클래스를 씁니다. */
+
+.nodeList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(66, 75, 84, 0.08);
+}
+
+.node,
+.nodeActive {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.nodeActive {
+  background: var(--lime);
+  color: white;
+}
+
+.contentFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.contentFields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.contentFields label > span {
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.contentFields textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid rgba(66, 75, 84, 0.18);
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.contentFields small {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.resetButton {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid rgba(66, 75, 84, 0.2);
+  border-radius: 7px;
+  background: white;
+  font-size: 11px;
+  cursor: pointer;
+}

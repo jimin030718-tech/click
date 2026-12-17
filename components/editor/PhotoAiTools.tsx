@@ -59,7 +59,7 @@ type PhotoAiToolsProps = {
   photoPreviews: string[]
   setPhotoPreviews: Dispatch<SetStateAction<string[]>>
   activePhotoIndex: number
-  /** 사진을 안 올렸을 때 보이는 템플릿 기본 사진 주소 */
+  /** 사진을 안 올렸을 때 보이는 템플릿 기본 사진 주소. 최종 템플릿은 기본 사진이 없어서 "" */
   fallbackSrc: string
 }
 
@@ -72,9 +72,11 @@ export function PhotoAiTools({
   const { busy, error, remaining, mock } = useAiToolsState()
   const currentValue = photoPreviews[activePhotoIndex] ?? ""
   const canRestore = currentValue !== "" && originals.has(currentValue)
+  // 손질할 사진이 없음 (최종 템플릿의 빈 칸). 예전 템플릿은 기본 사진이 있어서 해당 없음
+  const noPhoto = currentValue === "" && fallbackSrc === ""
 
   const run = async (action: AiAction) => {
-    if (state.busy) return
+    if (state.busy || noPhoto) return
     const index = activePhotoIndex
     const before = photoPreviews[index] ?? ""
     setState({ busy: { index, action }, error: "", mock: false })
@@ -154,7 +156,7 @@ export function PhotoAiTools({
         <button
           type="button"
           className={styles.button}
-          disabled={busy !== null}
+          disabled={busy !== null || noPhoto}
           onClick={() => run("remove-bg")}
         >
           {label("remove-bg", "배경 지우기")}
@@ -162,7 +164,7 @@ export function PhotoAiTools({
         <button
           type="button"
           className={styles.button}
-          disabled={busy !== null}
+          disabled={busy !== null || noPhoto}
           onClick={() => run("upscale")}
         >
           {label("upscale", "화질 올리기")}
@@ -178,6 +180,7 @@ export function PhotoAiTools({
           원래 사진으로
         </button>
       )}
+      {noPhoto && <p className={styles.note}>먼저 사진을 넣어 주세요.</p>}
       {error && (
         <p className={styles.error} role="alert">
           {error}
