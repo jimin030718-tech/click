@@ -10,6 +10,7 @@
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
 import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
+import { AiPhotoRegenerate } from "@/components/editor/AiPhotoRegenerate"
 import { FINAL_PHOTO_SCALE_RANGE } from "@/components/editor/final/finalPosterStyle"
 import styles from "./FinalTextPanel.module.css"
 
@@ -83,6 +84,7 @@ export function renderFinalPhotoPanel(flow: DesignFlowState, entry: FinalTemplat
         // 최종 템플릿에는 기본 사진이 없어서, 빈 칸이면 AI 버튼이 꺼집니다.
         fallbackSrc=""
       />
+      <AiPhotoRegenerate flow={flow} />
 
       <label className="range-control">
         <span>

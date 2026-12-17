@@ -37,3 +37,21 @@ export const AI_PHOTO_MODELS: Record<AiPhotoFeature, FalModelSetting> = {
     input: { scale: 2, model: "RealESRGAN_x4plus", output_format: "png" },
   },
 }
+
+// ── 예시 사진 만들기 (글자 설명 → 사진) ──
+// ✅ "google/nano-banana-3": 토큰 단위 요금. 1K 한 장에 약 $0.04 (fal 문서 예시 기준, 2026-12 확인)
+//    실제 금액은 결과의 usage.cost 로 서버 로그에만 남겨요.
+//    입력 이름: prompt, aspect_ratio, resolution("1K"|"2K"|"4K"|"8K"), num_images, output_format, thinking_level
+//    결과: { images: [{ url, ... }], usage: { cost } }
+//    → https://fal.ai/models/google/nano-banana-3/api
+export const AI_GENERATE_MODEL = {
+  model: "google/nano-banana-3",
+  input: { resolution: "1K", num_images: 1, output_format: "png", thinking_level: "medium" },
+} as const
+
+/** nano-banana-3 가 받는 비율 (auto 와 아주 긴 비율 8:1·1:8 은 사진 칸에 맞지 않아 뺐어요) */
+export const AI_GENERATE_ASPECT_RATIOS = [
+  "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16", "4:1", "1:4",
+] as const
+
+export type AiGenerateAspectRatio = (typeof AI_GENERATE_ASPECT_RATIOS)[number]

@@ -4,6 +4,7 @@ import { moodPresets } from "@/lib/styles"
 import { UploadField } from "@/components/ui/UploadField"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
+import { renderAiPhotoProgress } from "@/components/create/AiPhotoProgress"
 import { paletteCount, resolvePalette } from "@/components/editor/final/finalPosterStyle"
 
 // 3단계: 분위기·색 조합 선택
@@ -27,6 +28,7 @@ export function renderMoodStep(flow: DesignFlowState) {
     selectedMood,
     selectedPalette,
     generationMessages,
+    aiPhotoRunning,
     startAiPosterGeneration,
     requestAiPosterGeneration,
     readFile,
@@ -241,17 +243,31 @@ export function renderMoodStep(flow: DesignFlowState) {
                 <i />
                 <i />
               </div>
-              <span className="generation-count">
-                {generationStage + 1} / 3
-              </span>
-              <h2 id="generation-title">포스터를 조립하고 있어요</h2>
-              <p>{generationMessages[generationStage]}</p>
-              <div className="generation-progress">
-                <i style={{ width: `${((generationStage + 1) / 3) * 100}%` }} />
-              </div>
-              <small>
-                이 화면을 닫지 않아도 잠시 후 자동으로 에디터가 열립니다.
-              </small>
+              {aiPhotoRunning ? (
+                // AI 예시 사진을 진짜로 만드는 중: 칸마다 진행 상태 (끝나면 자동으로 4단계)
+                <>
+                  <h2 id="generation-title">AI 예시 사진을 만들고 있어요</h2>
+                  <p>사진 한 장에 10~30초쯤 걸려요.</p>
+                  {renderAiPhotoProgress(flow)}
+                  <small>
+                    이 화면을 닫지 않아도 다 만들어지면 자동으로 에디터가 열립니다.
+                  </small>
+                </>
+              ) : (
+                <>
+                  <span className="generation-count">
+                    {generationStage + 1} / 3
+                  </span>
+                  <h2 id="generation-title">포스터를 조립하고 있어요</h2>
+                  <p>{generationMessages[generationStage]}</p>
+                  <div className="generation-progress">
+                    <i style={{ width: `${((generationStage + 1) / 3) * 100}%` }} />
+                  </div>
+                  <small>
+                    이 화면을 닫지 않아도 잠시 후 자동으로 에디터가 열립니다.
+                  </small>
+                </>
+              )}
             </section>
           </div>
         )}

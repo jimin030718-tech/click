@@ -1,0 +1,43 @@
+/* 3단계 로딩 화면: AI 예시 사진 칸별 진행 */
+.progress {
+  display: grid;
+  gap: 10px;
+}
+
+.list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(66, 75, 84, 0.06);
+  font-size: 11px;
+}
+
+.list b {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.working b {
+  color: #567264;
+}
+
+.done b {
+  color: #1f8f5a;
+}
+
+.failed b,
+.skipped b {
+  color: #c2410c;
+}

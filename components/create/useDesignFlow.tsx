@@ -5,6 +5,9 @@ import { posterContent, questionsByCategory } from "@/lib/posters"
 import { defaultTextStyle, moodPresets, adjustHexBrightness, type TextElement, type TextObjectStyle } from "@/lib/styles"
 import { PosterArtwork } from "@/components/editor/PosterArtwork"
 import { useImageUploads } from "@/components/create/useImageUploads"
+import { fallbackPhotoDescription, requestAiPhoto, type AiPhotoJob } from "@/components/create/aiPhotoRequest"
+import { getMyAiQuota } from "@/lib/db/actions"
+import { rememberUploaded } from "@/lib/upload/uploadImage"
 
 import type { Poster } from "@/lib/posters"
 import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
@@ -55,6 +58,14 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   )
   const [logoPreview, setLogoPreview] = useState("")
   const [useAiImage, setUseAiImage] = useState(false)
+  // "직접 찍은 사진이 없어요": 사진 칸별 "어떤 사진이 필요한가요?" 설명, AI로 만든 칸 표시, 칸별 만들기 상태
+  const [photoDescriptions, setPhotoDescriptions] = useState<string[]>(() => Array(imageSlotCount).fill(""))
+  const [aiPhotoSlots, setAiPhotoSlots] = useState<boolean[]>(() => Array(imageSlotCount).fill(false))
+  const [aiPhotoJobs, setAiPhotoJobs] = useState<AiPhotoJob[]>(() => Array(imageSlotCount).fill("idle"))
+  // 만들기 결과 안내 (예: 남은 횟수가 모자라 일부 칸만 만들었을 때). 4단계 사진 패널에도 보여줍니다.
+  const [aiPhotoNotice, setAiPhotoNotice] = useState("")
+  // 오늘 남은 AI 사진 만들기 횟수 (서버가 알려준 마지막 값. 모르면 null)
+  const [aiPhotoRemaining, setAiPhotoRemaining] = useState<number | null>(null)
   const [skipLogo, setSkipLogo] = useState(false)
   // (C) 고른 사진·로고를 뒤에서 Blob 에 올려 두기 → AI 기능이 uploads.urlOf(사진) 으로 주소를 씀
   const uploads = useImageUploads([
@@ -221,6 +232,87 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     "글자를 선명하게 올리는 중...",
   ]
 
+  // ── AI 예시 사진 ("직접 찍은 사진이 없어요") ──
+  // 템플릿 id: 최종 템플릿은 템플릿 id, 예전 템플릿은 poster id (서버가 사진 칸 비율·프롬프트를 이 값으로 찾음)
+  const aiTemplateId = final?.id ?? poster.id
+  // 칸 설명이 비어 있으면 입력한 제목·메뉴·내용으로 대신 설명합니다.
+  const describePhoto = (index: number) =>
+    photoDescriptions[index]?.trim() ||
+    fallbackPhotoDescription(
+      [form.title, form.subtitle, form.flavor, form.info, ...Object.values(finalTexts)],
+      poster.category,
+    )
+  const setAiPhotoJob = (index: number, job: AiPhotoJob) =>
+    setAiPhotoJobs((current) => current.map((value, jobIndex) => (jobIndex === index ? job : value)))
+  const [aiPhotoRunning, setAiPhotoRunning] = useState(false)
+
+  // 칸 하나를 AI로 만들어 넣습니다. (3단계 로딩 화면과 4단계 "AI로 다시 만들기"가 같이 씀)
+  // 성공하면 null, 실패하면 사장님께 보여줄 안내 문구를 돌려줍니다. 실패한 칸의 사진은 그대로 둡니다.
+  const generateAiPhoto = async (index: number) => {
+    setAiPhotoJob(index, "working")
+    const result = await requestAiPhoto({
+      templateId: aiTemplateId,
+      imageSlotIndex: index,
+      imageDescription: describePhoto(index),
+      moodId: mood,
+      paletteIndex,
+    })
+    if (result.remaining !== undefined) setAiPhotoRemaining(result.remaining)
+    if (!result.ok) {
+      setAiPhotoJob(index, "failed")
+      return result.error
+    }
+    // 서버가 이미 우리 Blob 에 저장한 사진이라, 뒤에서 다시 올리지 않게 "올린 사진"으로 알려 둡니다.
+    // (연습 모드의 회색 그림도 다시 올릴 필요가 없어요)
+    rememberUploaded(result.url, result.url)
+    setPhotoPreviews((current) => current.map((photo, photoIndex) => (photoIndex === index ? result.url : photo)))
+    setAiPhotoSlots((current) => current.map((value, slotIndex) => (slotIndex === index ? true : value)))
+    // 새 사진은 칸에 꽉 차게(cover) 처음 위치부터
+    setPhotoTransforms((current) =>
+      current.map((transform, photoIndex) => (photoIndex === index ? { x: 0, y: 0, scale: 1 } : transform)),
+    )
+    setAiPhotoJob(index, "done")
+    return null
+  }
+
+  // 3단계 "AI 포스터 생성하기": 빈 사진 칸을 동시에 만듭니다.
+  // 시작 전에 오늘 남은 횟수를 확인해서, 모자라면 앞 칸부터 남은 만큼만 만들고 나머지는 비워 둡니다.
+  const runAiPhotoGeneration = async () => {
+    const targets = photoPreviews.flatMap((photo, index) => (photo ? [] : [index]))
+    setAiPhotoNotice("")
+    let remaining = targets.length
+    try {
+      const quota = await getMyAiQuota("generate")
+      if (quota) {
+        remaining = quota.remaining
+        setAiPhotoRemaining(quota.remaining)
+      }
+    } catch {
+      // 남은 횟수를 못 읽어도 서버가 한 번 더 확인하므로 그대로 진행합니다.
+    }
+    const allowed = targets.slice(0, Math.max(0, remaining))
+    const skipped = targets.slice(allowed.length)
+    setAiPhotoJobs(
+      Array.from({ length: imageSlotCount }, (_, index) =>
+        skipped.includes(index) ? "skipped" : allowed.includes(index) ? "working" : "idle",
+      ),
+    )
+    const errors = (await Promise.all(allowed.map(generateAiPhoto))).filter(Boolean) as string[]
+
+    const notices: string[] = []
+    if (skipped.length) {
+      notices.push(
+        allowed.length
+          ? `오늘 남은 AI 사진 횟수가 ${allowed.length}회라서 앞의 ${allowed.length}칸만 만들었어요. 나머지 칸은 직접 사진을 넣어 주세요.`
+          : "오늘 AI 사진 만들기 횟수를 모두 써서 사진을 만들지 못했어요. 빈 칸에 직접 사진을 넣어 주세요.",
+      )
+    }
+    if (errors.length) {
+      notices.push(`${errors.length}칸은 사진을 만들지 못했어요. (${errors[0]}) 빈 칸에 사진을 넣거나 다시 만들어 주세요.`)
+    }
+    setAiPhotoNotice(notices.join(" "))
+  }
+
   const startAiPosterGeneration = () => {
     if (aiCredits === 0) return
     setAiCredits((credits) => credits - 1)
@@ -228,6 +320,15 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     setGenerationStage(0)
     setGenerating(true)
     setShowGenerationConfirm(false)
+    // 사진이 없는 칸이 있고 "직접 찍은 사진이 없어요"를 골랐으면, 기다리는 척 대신 진짜로 사진을 만듭니다.
+    if (useAiImage && photoPreviews.some((photo) => !photo)) {
+      setAiPhotoRunning(true)
+      void runAiPhotoGeneration().finally(() => {
+        setAiPhotoRunning(false)
+        setGenerating(false)
+        setStep(4)
+      })
+    }
   }
 
   const requestAiPosterGeneration = () => {
@@ -240,7 +341,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   }
 
   useEffect(() => {
-    if (!generating) return
+    // AI 사진을 만드는 동안에는 진짜 요청이 끝날 때 4단계로 넘어갑니다. (runAiPhotoGeneration)
+    if (!generating || aiPhotoRunning) return
     const timer = window.setTimeout(() => {
       if (generationStage < generationMessages.length - 1) {
         setGenerationStage((stage) => stage + 1)
@@ -250,7 +352,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
       }
     }, 1100)
     return () => window.clearTimeout(timer)
-  }, [generating, generationStage, generationMessages.length])
+  }, [generating, aiPhotoRunning, generationStage, generationMessages.length])
 
   useEffect(
     () => () => {
@@ -291,6 +393,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
           photoIndex === index ? value : photo,
         ),
       )
+      // 직접 올린 사진으로 바꾸면 "AI 예시 사진" 표시를 뗍니다.
+      setAiPhotoSlots((current) => current.map((value, slotIndex) => (slotIndex === index ? false : value)))
     })
   }
 
@@ -679,6 +783,15 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     uploads,
     setLogoPreview,
     useAiImage,
+    photoDescriptions,
+    setPhotoDescriptions,
+    aiPhotoSlots,
+    setAiPhotoSlots,
+    aiPhotoJobs,
+    aiPhotoNotice,
+    aiPhotoRemaining,
+    aiPhotoRunning,
+    generateAiPhoto,
     setUseAiImage,
     skipLogo,
     setSkipLogo,
