@@ -7,6 +7,7 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import LoadBusinessInfo from "@/components/create/LoadBusinessInfo"
 import RememberBusinessInfo from "@/components/create/RememberBusinessInfo"
 import UploadStatusNote from "@/components/create/UploadStatusNote"
+import { finalPhotoTitle, renderFinalTextSection } from "@/components/create/FinalInfoFields"
 
 // 2단계: 사진·로고·문구 정보 입력
 // 상태는 useDesignFlow에 있고, 이 함수는 화면만 그립니다.
@@ -14,6 +15,7 @@ import UploadStatusNote from "@/components/create/UploadStatusNote"
 export function renderInfoStep(flow: DesignFlowState) {
   const {
     poster,
+    final,
     onBack,
     imageSlotCount,
     step,
@@ -49,6 +51,8 @@ export function renderInfoStep(flow: DesignFlowState) {
   const showFlavor =
     poster.category === "소개" || poster.category === "할인/프로모션"
   const hasRequiredImage = useAiImage || photoPreviews.every(Boolean)
+  // 최종 템플릿: 로고 칸 수 (0이면 로고 올리기를 숨깁니다)
+  const logoSlotCount = final ? final.template.logoSlots.length : 1
 
   return (
     <main className="workflow-page asset-page">
@@ -83,10 +87,13 @@ export function renderInfoStep(flow: DesignFlowState) {
           <div className="guide-poster">{preview}</div>
           <div className="selected-template-meta">
             <span>선택한 템플릿</span>
-            <strong>{poster.label}</strong>
+            <strong>{final ? final.name : poster.label}</strong>
             <p>
-              {poster.category} · {poster.layoutLabel} · 이미지 {imageSlotCount}
-              장
+              {final
+                ? `${final.categoryLabel ?? "새 템플릿"} · 사진 ${imageSlotCount}장 · ${
+                    logoSlotCount ? `로고 ${logoSlotCount}곳` : "로고 없음"
+                  }`
+                : `${poster.category} · ${poster.layoutLabel} · 이미지 ${imageSlotCount}장`}
             </p>
           </div>
           <button
@@ -118,9 +125,11 @@ export function renderInfoStep(flow: DesignFlowState) {
                   key={index}
                   id={`photo-upload-${index}`}
                   title={
-                    imageSlotCount > 1
-                      ? `사진 ${index + 1}을 올려주세요`
-                      : "메인 사진을 올려주세요"
+                    final
+                      ? finalPhotoTitle(final.template.imageSlots[index], index, imageSlotCount)
+                      : imageSlotCount > 1
+                        ? `사진 ${index + 1}을 올려주세요`
+                        : "메인 사진을 올려주세요"
                   }
                   description="JPG, PNG · 스마트폰 원본도 가능"
                   accept="image/jpeg,image/png,image/webp"
@@ -162,8 +171,13 @@ export function renderInfoStep(flow: DesignFlowState) {
                 <h2>핵심 문구</h2>
                 <p>포스터에 들어갈 순서대로 간단히 적어주세요.</p>
               </div>
-              <b>제목만 필수</b>
+              <b>
+                {final && !final.template.texts.some((text) => text.fields.includes("title"))
+                  ? "1칸만 필수"
+                  : "제목만 필수"}
+              </b>
             </div>
+            {final ? renderFinalTextSection(flow, final) : (<>
             <LoadBusinessInfo
               form={form}
               updateForm={updateForm}
@@ -315,6 +329,7 @@ export function renderInfoStep(flow: DesignFlowState) {
               info={form.info}
               logoUrl={skipLogo ? null : uploads.urlOf(logoPreview)}
             />
+            </>)}
           </div>
 
           <div className="form-section">
@@ -363,12 +378,16 @@ export function renderInfoStep(flow: DesignFlowState) {
             </div>
           </div>
 
+          {logoSlotCount > 0 && (
           <div className="form-section">
             <div className="form-section-heading">
               <span>04</span>
               <div>
                 <h2>브랜드 로고</h2>
-                <p>투명 배경 PNG 또는 SVG를 권장해요.</p>
+                <p>
+                  투명 배경 PNG 또는 SVG를 권장해요.
+                  {logoSlotCount > 1 && ` 로고 자리 ${logoSlotCount}곳에 같은 로고가 들어가요.`}
+                </p>
               </div>
               <b className="optional">선택</b>
             </div>
@@ -395,11 +414,14 @@ export function renderInfoStep(flow: DesignFlowState) {
               />
               <span>
                 <strong>로고 파일이 없어요</strong>
-                <small>입력한 가게 이름으로 대체하거나 비워두기</small>
+                <small>
+                  {final ? "로고 자리를 비워둘게요" : "입력한 가게 이름으로 대체하거나 비워두기"}
+                </small>
               </span>
               <i />
             </label>
           </div>
+          )}
 
           <div className="dynamic-form-footer">
             <p>입력한 사진과 문구는 선택한 템플릿 좌표에만 사용됩니다.</p>

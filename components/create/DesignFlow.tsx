@@ -12,7 +12,11 @@ import { renderExportStep } from "@/components/editor/ExportStep"
 // - 예전 템플릿: 지금까지와 똑같이 동작합니다.
 // - 최종 템플릿: 상태(useDesignFlow)는 그대로 쓰고, 미리보기만 새 템플릿 그림으로 바꿔 끼웁니다.
 export function DesignFlow({ entry, onBack }: { entry: TemplateEntry; onBack: () => void }) {
-  const baseFlow = useDesignFlow(entry.kind === "final" ? entry.standInPoster : entry.poster, onBack)
+  const baseFlow = useDesignFlow(
+    entry.kind === "final" ? entry.standInPoster : entry.poster,
+    onBack,
+    entry.kind === "final" ? entry : undefined,
+  )
   const flow = entry.kind === "final"
     ? { ...baseFlow, preview: renderFinalFlowPreview(entry, baseFlow) }
     : baseFlow

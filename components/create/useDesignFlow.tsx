@@ -7,6 +7,7 @@ import { PosterArtwork } from "@/components/editor/PosterArtwork"
 import { useImageUploads } from "@/components/create/useImageUploads"
 
 import type { Poster } from "@/lib/posters"
+import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
 
 export type PosterForm = {
   eyebrow: string
@@ -26,13 +27,17 @@ export type EditorSnapshot = {
   logoTransform: { x: number; y: number; scale: number }
   backgroundVariation: string
   brightness: number
+  /** 최종 템플릿 글자칸별 입력값 (예전 템플릿은 빈 객체) */
+  finalTexts: Record<string, string>
 }
 
 // 디자인 만들기 2~5단계가 함께 쓰는 값(입력 내용, 사진, 로고, 글자 위치, 되돌리기 기록 등)을 모두 여기서 관리합니다.
 // 한 곳에 있기 때문에 단계를 넘겨도 내용이 그대로 유지됩니다.
-export function useDesignFlow(poster: Poster, onBack: () => void) {
-  const imageSlotCount =
-    poster.layout === "bottom" || poster.layout === "middle" ? 2 : 1
+// final: 최종 템플릿(templates/final)일 때만 넘깁니다. 예전 템플릿은 넘기지 않아서 지금과 똑같이 동작합니다.
+export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalTemplateEntry) {
+  const imageSlotCount = final
+    ? final.template.imageSlots.length
+    : poster.layout === "bottom" || poster.layout === "middle" ? 2 : 1
   const [step, setStep] = useState<2 | 3 | 4 | 5>(2)
   const [photoPreviews, setPhotoPreviews] = useState<string[]>(() =>
     Array(imageSlotCount).fill(""),
@@ -70,6 +75,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
     info: "",
     brandName: "",
   })
+  // 최종 템플릿 글자칸별 입력값 (키 규칙은 components/create/finalTextFields.ts)
+  const [finalTexts, setFinalTexts] = useState<Record<string, string>>({})
   const [mood, setMood] = useState("modern")
   const [paletteIndex, setPaletteIndex] = useState(0)
   const [referencePreview, setReferencePreview] = useState("")
@@ -136,6 +143,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
       logoTransform: { ...logoTransform },
       backgroundVariation,
       brightness,
+      finalTexts: { ...finalTexts },
   })
 
   const restoreEditorSnapshot = (snapshot: EditorSnapshot) => {
@@ -145,6 +153,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
     setLogoTransform(snapshot.logoTransform)
     setBackgroundVariation(snapshot.backgroundVariation)
     setBrightness(snapshot.brightness)
+    setFinalTexts(snapshot.finalTexts)
   }
 
   const captureUndoSnapshot = () => {
@@ -258,6 +267,10 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
 
   const updateForm = (key: keyof PosterForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  const updateFinalText = (key: string, value: string) => {
+    setFinalTexts((current) => ({ ...current, [key]: value }))
   }
 
   const formatPrice = (value: string) => {
@@ -532,6 +545,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
   }
   const hasEnteredContent =
     Object.values(form).some((value) => value.trim()) ||
+    Object.values(finalTexts).some((value) => value.trim()) ||
     photoPreviews.some(Boolean) ||
     Boolean(logoPreview) ||
     useAiImage ||
@@ -580,6 +594,10 @@ export function useDesignFlow(poster: Poster, onBack: () => void) {
 
   return {
     poster,
+    final,
+    finalTexts,
+    setFinalTexts,
+    updateFinalText,
     onBack,
     imageSlotCount,
     step,
