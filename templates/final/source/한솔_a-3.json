@@ -1,0 +1,243 @@
+{
+  "source": "figma",
+  "exportedAt": "2026-10-07T06:30:59.748Z",
+  "file": "한솔님 편집방",
+  "page": "Page 1",
+  "selectionCount": 1,
+  "nodes": [
+    {
+      "id": "3:2",
+      "name": "A형",
+      "type": "FRAME",
+      "width": 1240,
+      "height": 1754,
+      "x": -3021,
+      "y": -488,
+      "fills": [
+        {
+          "type": "SOLID",
+          "visible": true,
+          "color": "#ffffff"
+        }
+      ],
+      "layoutSizing": {
+        "h": "FIXED",
+        "v": "FIXED"
+      },
+      "constraints": {
+        "h": "MIN",
+        "v": "MIN"
+      },
+      "clipsContent": true,
+      "children": [
+        {
+          "id": "12:2",
+          "width": 961,
+          "height": 949,
+          "x": 140,
+          "y": 700,
+          "name": "photo_1",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "RECTANGLE",
+          "role": "image-slot",
+          "binding": "photo_1",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "cover",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "12:3",
+          "name": "Rectangle 2",
+          "type": "RECTANGLE",
+          "width": 807,
+          "height": 158,
+          "x": 217,
+          "y": 109,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "18:7",
+          "name": "Rectangle 3",
+          "type": "RECTANGLE",
+          "width": 807,
+          "height": 221,
+          "x": 217,
+          "y": 281,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "18:4",
+          "name": "제목",
+          "type": "TEXT",
+          "width": 620,
+          "height": 133,
+          "x": 310,
+          "y": 123,
+          "characters": "제목",
+          "textAlignHorizontal": "CENTER",
+          "fontSize": 110,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "18:6",
+          "name": "부제목 및 설명",
+          "type": "TEXT",
+          "width": 548,
+          "height": 70,
+          "x": 346,
+          "y": 334,
+          "characters": "부제목 및 설명",
+          "textAlignHorizontal": "CENTER",
+          "fontSize": 40,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "images": [
+    {
+      "id": "3:2",
+      "name": "A형",
+      "type": "FRAME",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "12:2",
+      "name": "photo_1",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "12:3",
+      "name": "Rectangle 2",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    },
+    {
+      "id": "18:7",
+      "name": "Rectangle 3",
+      "type": "RECTANGLE",
+      "format": "PNG",
+      "mimeType": "image/png",
+      "scale": 2
+    }
+  ],
+  "templateSchema": {
+    "name": "poster-image-slots",
+    "version": "1.0",
+    "coordinateSpace": "parent-local",
+    "description": "Custom web renderer schema, not a Figma import format. IMAGE nodes are clipped image slots, never decorative shapes. Resolve source from binding; cover-crop to mask. Null source renders empty. Preserve child draw order and parent clipping.",
+    "slotRules": [
+      "image-slot: business photo, fit cover (crop to mask).",
+      "logo-slot: business logo, fit contain (never crop); null source renders empty."
+    ],
+    "layoutNotes": [
+      "Image slots are drawn first (bottom layer) so boxes and text render on top.",
+      "확인 필요: 로고 자리가 없음. 다른 파일보다 이전(2026-10-07)에 내보낸 버전."
+    ]
+  },
+  "canvas": {
+    "width": 1240,
+    "height": 1754,
+    "clipsContent": true
+  },
+  "imageSlots": [
+    "12:2"
+  ],
+  "logoSlots": []
+}

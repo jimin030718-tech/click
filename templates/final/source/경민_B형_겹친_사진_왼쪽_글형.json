@@ -1,0 +1,391 @@
+{
+  "source": "converted",
+  "exportedAt": "2026-12-07T13:00:00.000Z",
+  "file": "경민 템플릿 (한솔 형식 변환)",
+  "page": "Page 1",
+  "selectionCount": 1,
+  "nodes": [
+    {
+      "id": "km:B형_겹친_사진_왼쪽_글형",
+      "name": "B형_겹친 사진 + 왼쪽 글형",
+      "type": "FRAME",
+      "width": 1240,
+      "height": 1754,
+      "x": 0,
+      "y": 0,
+      "fills": [
+        {
+          "type": "SOLID",
+          "visible": true,
+          "color": "#ffffff"
+        }
+      ],
+      "layoutSizing": {
+        "h": "FIXED",
+        "v": "FIXED"
+      },
+      "constraints": {
+        "h": "MIN",
+        "v": "MIN"
+      },
+      "clipsContent": true,
+      "children": [
+        {
+          "id": "91:94",
+          "name": "photo_1",
+          "type": "IMAGE",
+          "width": 723,
+          "height": 739,
+          "x": 89,
+          "y": 117,
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "RECTANGLE",
+          "role": "image-slot",
+          "binding": "photo_1",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "cover",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "91:95",
+          "name": "photo_2",
+          "type": "IMAGE",
+          "width": 620,
+          "height": 525,
+          "x": 531,
+          "y": 352,
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "ELLIPSE",
+          "role": "image-slot",
+          "binding": "photo_2",
+          "source": null,
+          "mask": "ellipse",
+          "fit": "cover",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        },
+        {
+          "id": "91:99:zone",
+          "name": "부제목1 영역",
+          "type": "RECTANGLE",
+          "width": 620,
+          "height": 62,
+          "x": 56,
+          "y": 1113.0,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:100:zone",
+          "name": "제목 영역",
+          "type": "RECTANGLE",
+          "width": 620,
+          "height": 140,
+          "x": 56,
+          "y": 1219.0,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:101:zone",
+          "name": "부제목2 영역",
+          "type": "RECTANGLE",
+          "width": 620,
+          "height": 62,
+          "x": 56,
+          "y": 1403.0,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:102:zone",
+          "name": "부제목3 영역",
+          "type": "RECTANGLE",
+          "width": 620,
+          "height": 62,
+          "x": 56,
+          "y": 1569.0,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#d9d9d9"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:99",
+          "name": "부제목1",
+          "type": "TEXT",
+          "width": 572,
+          "height": 48,
+          "x": 80,
+          "y": 1120.0,
+          "characters": "부제목1",
+          "textAlignHorizontal": "LEFT",
+          "fontSize": 40,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:100",
+          "name": "제목",
+          "type": "TEXT",
+          "width": 572,
+          "height": 133,
+          "x": 80,
+          "y": 1222.5,
+          "characters": "제목",
+          "textAlignHorizontal": "LEFT",
+          "fontSize": 110,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:101",
+          "name": "부제목2",
+          "type": "TEXT",
+          "width": 572,
+          "height": 48,
+          "x": 80,
+          "y": 1410.0,
+          "characters": "부제목2",
+          "textAlignHorizontal": "LEFT",
+          "fontSize": 40,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "91:102",
+          "name": "부제목3",
+          "type": "TEXT",
+          "width": 572,
+          "height": 48,
+          "x": 80,
+          "y": 1576.0,
+          "characters": "부제목3",
+          "textAlignHorizontal": "LEFT",
+          "fontSize": 40,
+          "fontName": {
+            "family": "Inter",
+            "style": "Regular",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 400
+            }
+          },
+          "fontWeight": 400,
+          "fills": [
+            {
+              "type": "SOLID",
+              "visible": true,
+              "color": "#000000"
+            }
+          ],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          }
+        },
+        {
+          "id": "100:27",
+          "width": 273,
+          "height": 62,
+          "x": 889,
+          "y": 1631,
+          "name": "logo",
+          "type": "IMAGE",
+          "fills": [],
+          "layoutSizing": {
+            "h": "FIXED",
+            "v": "FIXED"
+          },
+          "constraints": {
+            "h": "MIN",
+            "v": "MIN"
+          },
+          "originalType": "RECTANGLE",
+          "role": "logo-slot",
+          "binding": "logo",
+          "source": null,
+          "mask": "rectangle",
+          "fit": "contain",
+          "position": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "clip": true
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "images": [],
+  "templateSchema": {
+    "name": "poster-image-slots",
+    "version": "1.0",
+    "coordinateSpace": "parent-local",
+    "description": "Custom web renderer schema, not a Figma import format. IMAGE nodes are clipped image slots, never decorative shapes. Resolve source from binding; cover-crop to mask. Null source renders empty. Preserve child draw order and parent clipping.",
+    "slotRules": [
+      "image-slot: business photo, fit cover (crop to mask).",
+      "logo-slot: business logo, fit contain (never crop); null source renders empty."
+    ],
+    "layoutNotes": [
+      "경민 템플릿을 한솔 형식으로 변환한 파일. 사진·로고 위치와 텍스트 정렬 기준선은 경민 파일 그대로이고, 폰트 크기(제목 110, 그 외 40)와 글자 박스 크기는 한솔 파일 기준으로 가정한 값이다.",
+      "Image slots are drawn first (bottom layer) so boxes and text render on top."
+    ]
+  },
+  "canvas": {
+    "width": 1240,
+    "height": 1754,
+    "clipsContent": true
+  },
+  "imageSlots": [
+    "91:94",
+    "91:95"
+  ],
+  "logoSlots": [
+    "100:27"
+  ]
+}
