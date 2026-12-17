@@ -32,6 +32,7 @@ import {
   type FinalTextOverride,
   type FinalTextValues,
 } from "@/components/editor/final/finalPosterStyle"
+import { TextDragGroup } from "@/components/editor/TextDragGroup"
 import styles from "./FinalPosterArtwork.module.css"
 
 type Layer = SemanticPosterTemplate["contentLayers"][number]
@@ -193,6 +194,8 @@ export function FinalPosterArtwork({
             transformOrigin: align === "left" ? "left top" : align === "right" ? "right top" : "center top",
           }}
           baseSizeCqw={fontSizeCqw(node.fontSize, canvas)}
+          sizeScale={override.size / 100}
+          originX={align === "left" ? 0 : align === "right" ? 1 : 0.5}
           editable={editable}
           selected={editable && selectedTextId === id}
           onSelect={onSelectText}
@@ -263,6 +266,8 @@ function FinalText({
   shellStyle,
   style,
   baseSizeCqw,
+  sizeScale,
+  originX,
   editable,
   selected,
   onSelect,
@@ -275,6 +280,9 @@ function FinalText({
   shellStyle: CSSProperties
   style: CSSProperties
   baseSizeCqw: number
+  /** 글자 크기 배율(override.size / 100)과 크기 기준점(왼쪽 0, 가운데 0.5, 오른쪽 1). 이동 손잡이 묶음을 커진 글자에 맞출 때 씁니다. */
+  sizeScale: number
+  originX: number
   editable?: boolean
   selected?: boolean
   onSelect?: (nodeId: string) => void
@@ -335,17 +343,9 @@ function FinalText({
         {value}
       </div>
       {selected && (
-        <span
-          data-text-drag={nodeId}
-          contentEditable={false}
-          // 바깥 틀과 같이 움직이므로 따로 옮기지 않습니다.
-          className={styles.dragGroup}
-        >
-          <i className="text-drag-handle" aria-label="글자 상자 이동" />
-          {["top", "right", "bottom", "left"].map((edge) => (
-            <i className={`text-drag-edge edge-${edge}`} aria-hidden="true" key={edge} />
-          ))}
-        </span>
+        // 이동 손잡이·테두리 묶음: 바깥 틀 안에 있어서 글자와 같이 움직이고, 커진 글자 상자에 맞춰집니다.
+        // 글자는 위쪽을 기준으로 커지므로 세로 기준점은 0 입니다.
+        <TextDragGroup id={nodeId} scaleX={sizeScale} scaleY={sizeScale} originX={originX} originY={0} />
       )}
     </div>
   )

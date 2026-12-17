@@ -405,8 +405,11 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
 
   // 마우스 휠로 선택된 사진 확대/축소.
   // 페이지 스크롤을 막으려면(preventDefault) passive: false로 직접 등록해야 합니다.
+  // 이 편집기 틀(.canvas)은 display: contents 라서 화면에 자기 상자가 없습니다.
+  // Chrome 은 상자 없는 요소의 "휠 막기"를 스크롤 처리 쪽에 알리지 않아서, 확대와 페이지 스크롤이 같이 일어났습니다.
+  // 그래서 실제 상자가 있는 바로 바깥 틀(.canvas-poster)에 붙입니다.
   useEffect(() => {
-    const canvas = canvasRef.current
+    const canvas = canvasRef.current?.parentElement
     if (!canvas) return
     const wheel = photoWheel.current
 
