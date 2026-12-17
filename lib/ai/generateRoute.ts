@@ -20,12 +20,13 @@ import { slotAspectRatio } from "@/lib/ai/slotAspectRatio"
 const FAIL_MESSAGE = "예시 사진을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
 const BODY_MAX_BYTES = 8 * 1024
 // 화면에서 보내도 되는 값 (그 밖의 값은 generateImage 가 거절합니다)
-const CLIENT_FIELDS = new Set(["templateId", "imageSlotIndex", "imageDescription", "moodId", "paletteIndex"])
+const CLIENT_FIELDS = new Set([
+  "templateId", "imageSlotIndex", "imageDescription", "moodId", "paletteIndex", "extraKeyword", "subjectKind",
+])
 
-// 제영님 프롬프트(buildImagePrompt)의 제약에 한 번 더 덧붙이는 문장
+// 제영님 프롬프트(buildImagePrompt)의 제약에 한 번 더 덧붙이는 문장 (재료·수량 지어내기 금지는 팀 원문 쪽에 들어 있음)
 const EXTRA_CONSTRAINTS =
-  "Absolutely no visible text, letters, numbers, signage, labels, logos, or watermarks anywhere in the image. " +
-  "Show only the items the user described; do not add other ingredients, items, or garnish, and do not change or invent quantities."
+  "Absolutely no visible text, letters, numbers, signage, labels, logos, or watermarks anywhere in the image."
 
 // 연습 모드 회색 예시 그림 (비율에 맞춘 SVG). data: 주소라서 저장·로그가 필요 없어요.
 function practiceImage(aspectRatio: string) {

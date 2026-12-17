@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { buildImagePrompt, type BuildImagePromptInput } from "./buildImagePrompt"
 import { finishImageAnalysis, selectImageAnalysis, startImageAnalysis } from "./imageAnalysisMood"
 import { getFinalImageComposition } from "../../templates/final/imageCompositionPrompt"
+import { getFinalPosterTemplate } from "../../templates/final/catalog"
 import type { ImageIntegration } from "../../templates/final/parsePosterTemplate"
 
 type Purpose = BuildImagePromptInput["purpose"]
@@ -180,6 +181,8 @@ export async function generateImage(
       extraKeyword: input.extraKeyword, subjectKind: input.subjectKind,
       hasPosterReferenceImage: Boolean(posterReference), moodSelection, productPhotoId: productImage?.versionId,
       imageIntegration,
+      // 새 템플릿은 화면이 디자인팀 팔레트로 그리므로, 사진도 같은 팔레트를 씁니다. (요청 값이 아니라 서버가 정함)
+      paletteSource: getFinalPosterTemplate(input.templateId) ? "design-candidate" as const : undefined,
     }
     prompt = input.purpose === "reference-product"
       ? buildImagePrompt({ ...promptInput, purpose: input.purpose, hasReferenceImage: true })

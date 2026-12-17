@@ -24,6 +24,10 @@ export async function requestAiPhoto(input: {
   imageDescription: string
   moodId: string
   paletteIndex: number
+  /** 3단계 추가 키워드 (비어 있으면 보내지 않음) */
+  extraKeyword?: string
+  /** 카페·식당이면 "food", 그 밖의 가게면 "product" */
+  subjectKind?: "food" | "product"
 }): Promise<AiPhotoResult> {
   try {
     const response = await fetch("/api/ai/generate", {

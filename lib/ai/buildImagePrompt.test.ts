@@ -5,6 +5,8 @@ import { posters, type LayoutKind } from "../posters"
 import { moodPresets } from "../styles"
 import { buildImagePrompt, type BuildImagePromptInput } from "./buildImagePrompt"
 import { moodPrompts } from "./moodPrompts"
+import { designMoods } from "../../templates/designMoodPalettes"
+import { figmaPhotoMoods } from "./teamPromptAdaptations"
 
 const base = { templateId: "promotion-top", moodId: "modern", purpose: "from-description" } as const
 
@@ -99,7 +101,7 @@ test("the supplied subject takes priority and keeps Korean and interior line bre
   const input = { ...base, imageDescription: `  ${imageDescription}  `, extraKeyword }
   const prompt = buildImagePrompt(input)
   ok(prompt.includes(JSON.stringify(imageDescription)))
-  ok(prompt.includes(`"Additional visual keywords": ${JSON.stringify(extraKeyword)}`))
+  ok(prompt.includes(`Additional visual keywords: ${JSON.stringify(extraKeyword)}`))
   match(prompt, /priority over template styling/)
   doesNotMatch(prompt, /Preserve the original product|Default subject/)
   strictEqual(buildImagePrompt(input), prompt)
@@ -180,11 +182,16 @@ test("text-to-food uses optional visual details without inventing missing fields
     imageDescription: "딸기 타르트",
     subjectDetails: { formAndQuantity: "두 조각", ingredients: "딸기", texture: " ", cameraAngle: "45도" },
   })
-  match(prompt, /"Shape and quantity": "두 조각"/)
-  match(prompt, /"Ingredients or materials": "딸기"/)
-  match(prompt, /"Camera angle": "45도"/)
-  match(prompt, /Preserve any specified ingredients, shape, and quantity/)
-  doesNotMatch(prompt, /Default subject|"Texture"|"Props"/)
+  // 경민님 원문(textToFoodOriginal) 빈칸 구조: 값이 있는 칸만, 사장님 글은 따옴표로
+  match(prompt, /Food: "딸기 타르트"/)
+  match(prompt, /Shape and quantity: "두 조각"/)
+  match(prompt, /Ingredients: "딸기"/)
+  match(prompt, /Camera angle: "45도"/)
+  match(prompt, /Keep the specified ingredients, shape, and quantity, and do not add other ingredients or garnish/)
+  match(prompt, /For the food itself, do not invent ingredients, quantities, toppings, or decorations that the user did not mention/)
+  match(prompt, /Props: Only a few understated props/)
+  doesNotMatch(prompt.split("Props:")[1].split("\n").slice(1).join("\n"), /props/i)
+  doesNotMatch(prompt, /Default subject|Texture: "|Props: "|not specified/)
   match(buildImagePrompt(base), /Default subject:/)
 })
 
@@ -197,4 +204,28 @@ test("validates size and type of optional inputs and rejects credential-shaped d
   throws(() => buildImagePrompt({ ...base, imageDescription: "FAL_KEY=example" }), /without credentials/)
   throws(() => buildImagePrompt({ ...base, extraKeyword: "Bearer dummy-token" }), /without credentials/)
   throws(() => buildImagePrompt({ ...base, imageDescription: "{{COMPOSITION}}" }), /template delimiters/)
+})
+
+test("non-food shops use the product variant with studio lighting and no food wording", () => {
+  const prompt = buildImagePrompt({ ...base, subjectKind: "product", imageDescription: "하얀 머그컵 하나" })
+  match(prompt, /Product: "하얀 머그컵 하나"/)
+  match(prompt, /large diffused softbox/)
+  match(prompt, /For the product itself, do not invent materials, quantities, attachments, or decorations/)
+  doesNotMatch(prompt, /appetizing|ingredients|garnish|cafe or restaurant/)
+})
+
+test("new templates with auto use the same palette as the screen (modern first palette)", () => {
+  const [palette] = designMoods.modern.palettes
+  for (const paletteIndex of [0, 1, 2]) {
+    const prompt = buildImagePrompt({ ...base, templateId: "hs-a-2", moodId: "auto", paletteIndex, paletteSource: "design-candidate" })
+    deepStrictEqual(prompt.match(/#[0-9A-F]{6}/g), [palette.background, palette.accent])
+    doesNotMatch(prompt, /Palette variation:/)
+  }
+})
+
+test("Figma photo moods keep only atmosphere and texture, never poster layout words", () => {
+  for (const [moodId, text] of Object.entries(figmaPhotoMoods)) {
+    doesNotMatch(text, /typograph|headline|grid|layout|lettering|text zone|4:5|illustration|#[0-9A-F]{6}/i)
+    ok(buildImagePrompt({ ...base, moodId, imageDescription: "딸기 라떼" }).includes(text))
+  }
 })

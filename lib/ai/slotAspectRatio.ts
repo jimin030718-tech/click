@@ -35,8 +35,10 @@ export function slotAspectRatio(templateId: string, slotIndex: number): AiGenera
   const final = getFinalPosterTemplate(templateId)
   if (final) {
     const slot = final.imageSlots[slotIndex]
-    if (!slot || !slot.bounds.width || !slot.bounds.height) return
-    return closestAspectRatio(slot.bounds.width / slot.bounds.height)
+    if (!slot) return
+    // 제영님 구도 설명(describeImageComposition)과 같은 값(slot.aspectRatio)을 써서, 프롬프트 안의 비율이 서로 어긋나지 않게 합니다.
+    const value = slot.aspectRatio || (slot.bounds.height ? slot.bounds.width / slot.bounds.height : 0)
+    return value ? closestAspectRatio(value) : undefined
   }
   const legacy = posters.find(({ id }) => id === templateId)
   const value = legacy ? LEGACY_SLOT_RATIOS[legacy.layout]?.[slotIndex] : undefined
