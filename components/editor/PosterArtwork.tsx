@@ -1,6 +1,7 @@
 import { type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react"
 import { posterContent, type LayoutKind } from "@/lib/posters"
 import { fontCombinations, type TextElement, type TextObjectStyle } from "@/lib/styles"
+import { TextDragGroup } from "@/components/editor/TextDragGroup"
 
 export function PosterArtwork({
   type,
@@ -125,7 +126,8 @@ export function PosterArtwork({
           ? `${lengthScale}em`
           : undefined,
       letterSpacing: `${style.letterSpacing}em`,
-      transform: `translate3d(${style.x}cqw, ${style.y}cqh, 0) scale(${style.size / 100}) scaleX(${style.width / 100})`,
+      // 옮긴 거리(cqw/cqh)는 바깥 틀(text-object-shell)에 걸고, 글자에는 크기만 겁니다. (shellStyle 참고)
+      transform: `scale(${style.size / 100}) scaleX(${style.width / 100})`,
       transformOrigin:
         style.align === "left"
           ? "left center"
@@ -172,42 +174,32 @@ export function PosterArtwork({
     }
   }
 
-  // 이동 핸들(위쪽 손잡이 + 네 테두리).
-  // 실제 드래그는 PosterMoveable(react-moveable)이 이 묶음(data-text-drag)을 잡아서 처리합니다.
-  // 묶음 자체는 클릭을 통과시키고(pointerEvents: none) 손잡이·테두리만 잡히게 해서,
-  // 글자를 클릭하면 지금처럼 수정 모드가 됩니다.
-  // 글자와 같은 만큼 옮겨 두어야 글자를 옮긴 뒤에도 핸들이 글자를 따라옵니다.
+  // 글자를 옮긴 거리는 글자를 감싼 바깥 틀(text-object-shell)에 겁니다.
+  // react-moveable 은 크기 조절을 시작할 때 글자의 transform 글자열을 직접 읽는데, cqw·cqh 단위를 몰라서
+  // 10cqw 를 10px 로 계산합니다. 그래서 글자를 옮긴 뒤 크기를 바꾸면 위치가 튀었습니다.
+  // 이동을 바깥 틀로 빼면 글자 transform 에는 scale 만 남아서 정확히 계산됩니다. (보이는 모습은 똑같음)
+  const shellStyle = (element: TextElement): CSSProperties | undefined => {
+    const style = textStyles?.[element]
+    if (!style || (!style.x && !style.y)) return undefined
+    return { transform: `translate3d(${style.x}cqw, ${style.y}cqh, 0)` }
+  }
+
+  // 이동 핸들(위쪽 손잡이 + 네 테두리). 글자와 같은 바깥 틀 안에 있어서 글자를 옮기면 같이 따라오고,
+  // 글자 크기를 바꾸면 커진 글자 상자에 맞춰집니다. (TextDragGroup)
   const dragHandle = (element: TextElement) => {
     if (!editable || selectedText !== element) return null
     const style = textStyles?.[element]
+    const size = (style?.size ?? 100) / 100
+    const width = (style?.width ?? 100) / 100
     return (
-      <span
-        data-text-drag={element}
-        contentEditable={false}
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 5,
-          pointerEvents: "none",
-          transform: style
-            ? `translate3d(${style.x}cqw, ${style.y}cqh, 0)`
-            : undefined,
-        }}
-      >
-        <i
-          className="text-drag-handle"
-          aria-label="글자 상자 이동"
-          style={{ pointerEvents: "auto" }}
-        />
-        {["top", "right", "bottom", "left"].map((edge) => (
-          <i
-            className={`text-drag-edge edge-${edge}`}
-            aria-hidden="true"
-            key={edge}
-            style={{ pointerEvents: "auto" }}
-          />
-        ))}
-      </span>
+      <TextDragGroup
+        id={element}
+        scaleX={size * width}
+        scaleY={size}
+        // 글자의 transform-origin 과 같게 (elementStyle: 왼쪽/오른쪽/가운데, 세로는 가운데)
+        originX={style?.align === "left" ? 0 : style?.align === "right" ? 1 : 0.5}
+        originY={0.5}
+      />
     )
   }
 
@@ -254,14 +246,14 @@ export function PosterArtwork({
           {/* 비어 있는 보조 문구는 그리지 않는다.
               (편집기에서 빈 편집칸이 한 줄 높이를 차지해, 완성본과 글자 위치가 어긋나던 문제) */}
           {textValue("subtitle") && (
-            <span className="text-object-shell">
+            <span className="text-object-shell" style={shellStyle("subtitle")}>
               <span {...editableTextProps("subtitle")}>
                 {textValue("subtitle")}
               </span>
               {dragHandle("subtitle")}
             </span>
           )}
-          <span className="text-object-shell">
+          <span className="text-object-shell" style={shellStyle("title")}>
             <strong {...editableTextProps("title")}>
               {textValue("title")}
             </strong>
@@ -269,7 +261,7 @@ export function PosterArtwork({
           </span>
         </div>
         {textValue("flavor") && (
-          <div className="text-object-shell">
+          <div className="text-object-shell" style={shellStyle("flavor")}>
             <p {...editableTextProps("flavor", "editorial-flavor")}>
               {textValue("flavor")}
             </p>
@@ -277,7 +269,7 @@ export function PosterArtwork({
           </div>
         )}
         {textValue("info") && (
-          <div className="text-object-shell">
+          <div className="text-object-shell" style={shellStyle("info")}>
             <p {...editableTextProps("info", "editorial-info")}>
               {textValue("info")}
             </p>
@@ -288,13 +280,13 @@ export function PosterArtwork({
       {(textValue("date") || textValue("place")) && (
         <div className="editorial-details">
           {textValue("date") && (
-            <span className="text-object-shell">
+            <span className="text-object-shell" style={shellStyle("date")}>
               <span {...editableTextProps("date")}>{textValue("date")}</span>
               {dragHandle("date")}
             </span>
           )}
           {textValue("place") && (
-            <span className="text-object-shell">
+            <span className="text-object-shell" style={shellStyle("place")}>
               <strong {...editableTextProps("place")}>
                 {textValue("place")}
               </strong>

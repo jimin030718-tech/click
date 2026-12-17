@@ -393,8 +393,10 @@ export default function PosterMoveable({
       renderDirections={dragsSelf ? ["nw", "ne", "sw", "se"] : ["nw", "sw", "se"]}
       origin={false}
       useResizeObserver
-      // 스마트 가이드(정렬선·스냅)
-      snappable={!snapOff}
+      // 스마트 가이드(정렬선·스냅): 옮길 때만 씁니다.
+      // 크기 조절 중에도 맞춤을 켜 두면, 다른 글자 위에 겹쳐 놓았을 때 그 글자의 선들에 계속 붙어서
+      // 모서리 손잡이로 크기가 안 바뀌었습니다.
+      snappable={snapOff ? false : ["draggable"]}
       snapContainer={elements.poster}
       snapHorizontalThreshold={SNAP_PX}
       snapVerticalThreshold={SNAP_PX}
