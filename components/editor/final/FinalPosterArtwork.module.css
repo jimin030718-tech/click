@@ -1,0 +1,195 @@
+/* 최종 템플릿 포스터. 크기는 부모 너비를 따르고, 세로는 aspect-ratio(1240:1754)로 정해집니다. */
+.poster {
+  position: relative;
+  width: 100%;
+  overflow: hidden; /* 포스터 밖으로 나간 사진·글자는 잘라냅니다 (프레임 clipsContent) */
+  container-type: size; /* 글자 크기 cqw 의 기준 = 포스터 너비 */
+  isolation: isolate;
+}
+
+.slot,
+.decoration,
+.text,
+.clip,
+.clipInner {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.slot {
+  overflow: hidden; /* 사각형 마스크 */
+}
+
+.slotImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  user-select: none;
+}
+
+.emptySlot {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--hint-ink);
+  background: color-mix(in srgb, var(--hint-ink) 10%, transparent);
+  font-size: 3.2cqw;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.clip {
+  overflow: hidden;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: keep-all; /* 한글은 단어 단위로 줄바꿈 */
+  overflow-wrap: anywhere; /* 아주 긴 단어는 어디서든 끊기 */
+}
+
+/* ───────── 개발용 확인 페이지(/editor/preview) ───────── */
+.previewPage {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+
+.previewHeader h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+
+.previewHeader p {
+  margin: 0 0 16px;
+  color: #666;
+}
+
+.controls {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e3e3e3;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.875rem;
+}
+
+.controlLabel {
+  min-width: 44px;
+  font-weight: 700;
+}
+
+.chip,
+.chipActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border: 1px solid #d5d5d5;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.chipActive {
+  border-color: #111;
+  box-shadow: inset 0 0 0 1px #111;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(0 0 0 / 0.15);
+  border-radius: 50%;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 24px;
+  margin: 24px 0;
+}
+
+.detailPoster {
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+}
+
+.detailInfo h2 {
+  margin: 0 0 4px;
+}
+
+.detailInfo ul {
+  padding-left: 18px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.saveButton {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.saveButton:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.message {
+  font-size: 0.875rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.card,
+.cardActive {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardActive {
+  border-color: #ff4f8b;
+}
+
+.cardLabel {
+  display: grid;
+  padding: 0 4px 4px;
+  font-size: 0.8125rem;
+}
+
+.cardLabel small {
+  color: #777;
+}
+
+@media (max-width: 640px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
