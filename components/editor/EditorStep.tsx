@@ -3,6 +3,7 @@
 import { fontCombinations } from "@/lib/styles"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
+import { AiPhotoRegenerate } from "@/components/editor/AiPhotoRegenerate"
 import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
 import { renderFinalTextPanel } from "@/components/editor/final/FinalTextPanel"
 import { renderFinalPhotoPanel } from "@/components/editor/final/FinalPhotoPanel"
@@ -425,6 +426,7 @@ export function renderEditorStep(flow: DesignFlowState) {
                   activePhotoIndex={activePhotoIndex}
                   fallbackSrc={`/assets/posters/${poster.type}.jpg`}
                 />
+                <AiPhotoRegenerate flow={flow} />
                 <label className="range-control">
                   <span>
                     <b>확대</b>

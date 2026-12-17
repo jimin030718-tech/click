@@ -8,6 +8,7 @@ import LoadBusinessInfo from "@/components/create/LoadBusinessInfo"
 import RememberBusinessInfo from "@/components/create/RememberBusinessInfo"
 import UploadStatusNote from "@/components/create/UploadStatusNote"
 import { finalPhotoTitle, renderFinalTextSection } from "@/components/create/FinalInfoFields"
+import { renderAiPhotoFields } from "@/components/create/AiPhotoFields"
 
 // 2단계: 사진·로고·문구 정보 입력
 // 상태는 useDesignFlow에 있고, 이 함수는 화면만 그립니다.
@@ -26,6 +27,7 @@ export function renderInfoStep(flow: DesignFlowState) {
     setLogoPreview,
     useAiImage,
     setUseAiImage,
+    setAiPhotoSlots,
     skipLogo,
     setSkipLogo,
     setActiveField,
@@ -139,13 +141,16 @@ export function renderInfoStep(flow: DesignFlowState) {
                     setActiveField("IMAGE")
                     readPhoto(index, event)
                   }}
-                  onRemove={() =>
+                  onRemove={() => {
                     setPhotoPreviews((current) =>
                       current.map((value, photoIndex) =>
                         photoIndex === index ? "" : value,
                       ),
                     )
-                  }
+                    setAiPhotoSlots((current) =>
+                      current.map((value, slotIndex) => (slotIndex === index ? false : value)),
+                    )
+                  }}
                 />
               ))}
             </div>
@@ -162,6 +167,7 @@ export function renderInfoStep(flow: DesignFlowState) {
               </span>
               <i />
             </label>
+            {renderAiPhotoFields(flow)}
           </div>
 
           <div className="form-section">

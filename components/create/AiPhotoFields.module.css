@@ -1,0 +1,12 @@
+/* 2단계 "직접 찍은 사진이 없어요" 아래 칸별 설명 입력 */
+.fields {
+  margin-top: 14px;
+}
+
+.note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: rgba(50, 50, 50, 0.56);
+  font-size: 8px;
+  line-height: 1.45;
+}
