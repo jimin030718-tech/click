@@ -11,6 +11,12 @@ import {
 } from "react"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import { usePhotoAiBusyIndex } from "@/components/editor/PhotoAiTools"
+import type { MoveableTextTarget } from "@/components/editor/PosterMoveable"
+import {
+  DEFAULT_TEXT_OVERRIDE,
+  FINAL_TEXT_POSITION_LIMIT,
+  FINAL_TEXT_SIZE_RANGE,
+} from "@/components/editor/final/finalPosterStyle"
 import styles from "./EditorCanvas.module.css"
 
 // react-moveable은 브라우저에서만 동작하므로 서버에서 미리 그리지 않습니다(ssr: false).
@@ -74,6 +80,26 @@ type PhotoWheel = {
   timer: number | null
 }
 
+// 최종 템플릿: PosterMoveable 이 "고른 글자칸(노드 id)"을 움직이고 finalTextStyles 에 저장하게 합니다.
+// 고른 글자칸이 없으면 null (아무것도 움직이지 않음)
+const finalTextTarget = (flow: DesignFlowState): MoveableTextTarget | null => {
+  const { selectedFinalText, finalTextStyles, setFinalTextStyles } = flow
+  if (!selectedFinalText) return null
+  return {
+    selected: selectedFinalText,
+    posterSelector: "[data-template-id]",
+    style: { ...DEFAULT_TEXT_OVERRIDE, ...finalTextStyles[selectedFinalText] },
+    sizeRange: FINAL_TEXT_SIZE_RANGE,
+    positionLimit: FINAL_TEXT_POSITION_LIMIT,
+    apply: (nodeId, patch) =>
+      setFinalTextStyles((current) => ({
+        ...current,
+        [nodeId]: { ...DEFAULT_TEXT_OVERRIDE, ...current[nodeId], ...patch },
+      })),
+    version: finalTextStyles,
+  }
+}
+
 // 4단계 편집기의 포스터 캔버스 부분.
 // "지금 고른 것이 글자인지, 로고인지, 사진인지"를 여기서 관리합니다.
 // (useDesignFlow는 글자 선택만 알고 있어서, 로고·사진 선택은 편집기 안에서만 따로 기억합니다.
@@ -98,6 +124,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   const photoActive = photoSelected && editorTab === "image"
   // AI 사진 손질 중인 사진 번호 → 그 사진 틀에 반투명 덮개 + 로딩 표시
   const aiBusyIndex = usePhotoAiBusyIndex()
+  const finalTarget = flow.final ? finalTextTarget(flow) : null
 
   const canvasRef = useRef<HTMLDivElement>(null)
   // 창(window)·휠 이벤트 안에서도 항상 최신 값을 쓰도록 ref에 담아 둡니다.
@@ -347,8 +374,12 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
     >
       {preview}
       {/* 사진을 고른 동안에는 글자·로고 선택 상자를 숨깁니다. */}
-      {!photoActive && (
+      {!photoActive && !flow.final && (
         <PosterMoveable flow={flow} logoSelected={logoSelected} />
+      )}
+      {/* 최종 템플릿: 글자칸 이동·크기 (사진·로고 편집은 ③-2에서) */}
+      {!photoActive && flow.final && finalTarget && (
+        <PosterMoveable flow={flow} logoSelected={false} textTarget={finalTarget} />
       )}
     </div>
   )

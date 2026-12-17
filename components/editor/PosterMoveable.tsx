@@ -42,8 +42,30 @@ type MoveableElements = {
 
 type LogoTransform = { x: number; y: number; scale: number }
 
+type TextPatch = { x?: number; y?: number; size?: number }
+
+/**
+ * "어떤 글자를 움직이는지 / 어디에 저장하는지"를 바깥에서 알려주는 값.
+ * 안 넘기면 예전 템플릿 글자(useDesignFlow 의 textStyles)를 움직입니다.
+ * (최종 템플릿은 EditorCanvas 가 글자칸 노드 id 기준으로 만들어 넘깁니다)
+ */
+export type MoveableTextTarget = {
+  /** 지금 고른 글자 이름표 (= 포스터 안 data-text 값) */
+  selected: string
+  /** 포스터 요소를 찾는 선택자 (스냅 기준 상자) */
+  posterSelector: string
+  /** 고른 글자의 지금 위치(포스터 대비 %)와 크기(%) */
+  style: { x: number; y: number; size: number }
+  sizeRange: { min: number; max: number }
+  positionLimit: number
+  /** 바뀐 위치·크기를 저장 (되돌리기 기록은 PosterMoveable 이 따로 남깁니다) */
+  apply: (selected: string, patch: TextPatch) => void
+  /** 이 값이 바뀌면 Moveable 테두리를 다시 맞춥니다 */
+  version: unknown
+}
+
 // 지금 움직이는 것: 글자(어떤 글자인지) 또는 로고
-type GestureKind = { kind: "text"; element: TextElement } | { kind: "logo" }
+type GestureKind = { kind: "text"; element: string } | { kind: "logo" }
 
 const sameElements = (a: MoveableElements, b: MoveableElements) =>
   a.target === b.target &&
@@ -70,9 +92,11 @@ const clamp = (value: number, min: number, max: number) =>
 export default function PosterMoveable({
   flow,
   logoSelected,
+  textTarget,
 }: {
   flow: DesignFlowState
   logoSelected: boolean
+  textTarget?: MoveableTextTarget
 }) {
   const {
     canvasPosterRef,
@@ -84,6 +108,23 @@ export default function PosterMoveable({
     setLogoTransform,
     captureUndoSnapshot,
   } = flow
+  // 예전 템플릿: 글자 6종류(textStyles)를 움직입니다. (지금까지와 똑같은 값)
+  const text: MoveableTextTarget = textTarget ?? {
+    selected: selectedText,
+    posterSelector: ".editorial-poster",
+    style: textStyles[selectedText],
+    sizeRange: TEXT_SIZE_RANGE,
+    positionLimit: TEXT_POSITION_LIMIT,
+    apply: (element, patch) =>
+      setTextStyles((current) => ({
+        ...current,
+        [element]: {
+          ...current[element as TextElement],
+          ...(patch as Partial<TextObjectStyle>),
+        },
+      })),
+    version: textStyles,
+  }
   const moveableRef = useRef<Moveable>(null)
   const [elements, setElements] = useState<MoveableElements>({
     target: null,
@@ -98,7 +139,7 @@ export default function PosterMoveable({
   // 드래그·크기 조절을 시작한 순간의 값 (손을 뗄 때까지 기억)
   // unitX·unitY = 위치 1(%)이 화면에서 몇 px인지 (글자는 포스터 기준, 로고는 로고 자신 기준)
   const gestureOrigin = useRef({
-    gesture: { kind: "text", element: "title" } as GestureKind,
+    gesture: { kind: "text", element: "" } as GestureKind,
     x: 0,
     y: 0,
     size: 1, // 글자는 size(%), 로고는 scale
@@ -130,14 +171,7 @@ export default function PosterMoveable({
       setLogoTransform((current) => ({ ...current, ...logoPatch }))
       return
     }
-    const element = gesture.element
-    setTextStyles((current) => ({
-      ...current,
-      [element]: {
-        ...current[element],
-        ...(patch as Partial<TextObjectStyle>),
-      },
-    }))
+    text.apply(gesture.element, patch)
   }
 
   // 바뀔 값을 적어 두고, 다음 화면 프레임에 한 번만 저장하도록 예약합니다.
@@ -198,7 +232,7 @@ export default function PosterMoveable({
     const texts = Array.from(
       root?.querySelectorAll<HTMLElement>("[data-text]") ?? [],
     )
-    const poster = root?.querySelector<HTMLElement>(".editorial-poster") ?? null
+    const poster = root?.querySelector<HTMLElement>(text.posterSelector) ?? null
     const next: MoveableElements =
       logoSelected && logo
         ? // 로고: 로고 자체를 잡고 끕니다. 맞춤 기준은 모든 글자.
@@ -207,16 +241,16 @@ export default function PosterMoveable({
             // 글자: 이동 핸들을 잡고 끕니다. 맞춤 기준은 다른 글자 + 로고.
             target:
               root?.querySelector<HTMLElement>(
-                `[data-text="${selectedText}"]`,
+                `[data-text="${text.selected}"]`,
               ) ?? null,
             handle:
               root?.querySelector<HTMLElement>(
-                `[data-text-drag="${selectedText}"]`,
+                `[data-text-drag="${text.selected}"]`,
               ) ?? null,
             poster,
             others: [
               ...texts.filter(
-                (element) => element.dataset.text !== selectedText,
+                (element) => element.dataset.text !== text.selected,
               ),
               ...(logo ? [logo] : []),
             ],
@@ -227,7 +261,7 @@ export default function PosterMoveable({
   // 위치·크기·내용이 바뀐 뒤에는 Moveable 테두리를 다시 맞춥니다.
   useEffect(() => {
     moveableRef.current?.updateRect()
-  }, [textStyles, logoTransform, form, selectedText, logoSelected, elements])
+  }, [text.version, logoTransform, form, text.selected, logoSelected, elements])
 
   const isLogo = logoSelected && elements.target?.dataset.logo !== undefined
 
@@ -248,9 +282,9 @@ export default function PosterMoveable({
       return
     }
     const posterBounds = elements.poster?.getBoundingClientRect()
-    const style = textStyles[selectedText]
+    const style = text.style
     gestureOrigin.current = {
-      gesture: { kind: "text", element: selectedText },
+      gesture: { kind: "text", element: text.selected },
       x: style.x,
       y: style.y,
       size: style.size,
@@ -264,7 +298,7 @@ export default function PosterMoveable({
   const positionFromDistance = ([distX, distY]: number[]) => {
     const origin = gestureOrigin.current
     const limit =
-      origin.gesture.kind === "logo" ? LOGO_POSITION_LIMIT : TEXT_POSITION_LIMIT
+      origin.gesture.kind === "logo" ? LOGO_POSITION_LIMIT : text.positionLimit
     return {
       x: clamp(origin.x + distX / origin.unitX, -limit, limit),
       y: clamp(origin.y + distY / origin.unitY, -limit, limit),
@@ -303,7 +337,7 @@ export default function PosterMoveable({
             ) * 100,
           ) / 100
         : Math.round(
-            clamp(origin.size * ratio, TEXT_SIZE_RANGE.min, TEXT_SIZE_RANGE.max),
+            clamp(origin.size * ratio, text.sizeRange.min, text.sizeRange.max),
           )
     if (nextSize === origin.size && !origin.recorded) return
     recordUndoOnce()

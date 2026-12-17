@@ -8,6 +8,8 @@ import { useImageUploads } from "@/components/create/useImageUploads"
 
 import type { Poster } from "@/lib/posters"
 import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
+import { requiredTextNodeId } from "@/components/create/finalTextFields"
+import { DEFAULT_TEXT_OVERRIDE, type FinalTextOverride } from "@/components/editor/final/finalPosterStyle"
 
 export type PosterForm = {
   eyebrow: string
@@ -29,6 +31,8 @@ export type EditorSnapshot = {
   brightness: number
   /** 최종 템플릿 글자칸별 입력값 (예전 템플릿은 빈 객체) */
   finalTexts: Record<string, string>
+  /** 최종 템플릿 글자칸별 위치·크기·색 등 (예전 템플릿은 빈 객체) */
+  finalTextStyles: Record<string, FinalTextOverride>
 }
 
 // 디자인 만들기 2~5단계가 함께 쓰는 값(입력 내용, 사진, 로고, 글자 위치, 되돌리기 기록 등)을 모두 여기서 관리합니다.
@@ -77,6 +81,11 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   })
   // 최종 템플릿 글자칸별 입력값 (키 규칙은 components/create/finalTextFields.ts)
   const [finalTexts, setFinalTexts] = useState<Record<string, string>>({})
+  // 최종 템플릿 글자칸(노드 id)별 위치·크기·색 등, 지금 고른 글자칸 (편집기 4단계)
+  const [finalTextStyles, setFinalTextStyles] = useState<Record<string, FinalTextOverride>>({})
+  const [selectedFinalText, setSelectedFinalText] = useState<string | null>(() =>
+    final ? requiredTextNodeId(final.template) ?? null : null,
+  )
   const [mood, setMood] = useState("modern")
   const [paletteIndex, setPaletteIndex] = useState(0)
   const [referencePreview, setReferencePreview] = useState("")
@@ -144,6 +153,9 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
       backgroundVariation,
       brightness,
       finalTexts: { ...finalTexts },
+      finalTextStyles: Object.fromEntries(
+        Object.entries(finalTextStyles).map(([key, style]) => [key, { ...style }]),
+      ),
   })
 
   const restoreEditorSnapshot = (snapshot: EditorSnapshot) => {
@@ -154,6 +166,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     setBackgroundVariation(snapshot.backgroundVariation)
     setBrightness(snapshot.brightness)
     setFinalTexts(snapshot.finalTexts)
+    setFinalTextStyles(snapshot.finalTextStyles)
   }
 
   const captureUndoSnapshot = () => {
@@ -271,6 +284,26 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
 
   const updateFinalText = (key: string, value: string) => {
     setFinalTexts((current) => ({ ...current, [key]: value }))
+  }
+
+  // 편집기(4단계)에서 최종 템플릿 글자 내용을 고칠 때 (되돌리기 기록 남김)
+  // mirrorTitle: 대표 글자칸이면 form.title 에도 같이 넣습니다.
+  const editFinalText = (key: string, value: string, mirrorTitle: boolean) => {
+    if ((finalTexts[key] ?? "") === value) return
+    captureUndoSnapshot()
+    updateFinalText(key, value)
+    if (mirrorTitle) updateForm("title", value)
+  }
+
+  // 편집기(4단계)에서 최종 템플릿 글자칸의 크기·색·글꼴·정렬을 바꿀 때 (되돌리기 기록 남김)
+  const updateFinalTextStyle = (nodeId: string, patch: Partial<FinalTextOverride>) => {
+    const current = { ...DEFAULT_TEXT_OVERRIDE, ...finalTextStyles[nodeId] }
+    if (Object.entries(patch).every(([key, value]) => current[key as keyof FinalTextOverride] === value)) return
+    captureUndoSnapshot()
+    setFinalTextStyles((styles) => ({
+      ...styles,
+      [nodeId]: { ...DEFAULT_TEXT_OVERRIDE, ...styles[nodeId], ...patch },
+    }))
   }
 
   const formatPrice = (value: string) => {
@@ -598,6 +631,12 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     finalTexts,
     setFinalTexts,
     updateFinalText,
+    editFinalText,
+    finalTextStyles,
+    setFinalTextStyles,
+    updateFinalTextStyle,
+    selectedFinalText,
+    setSelectedFinalText,
     onBack,
     imageSlotCount,
     step,

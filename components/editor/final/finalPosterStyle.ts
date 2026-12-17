@@ -174,6 +174,26 @@ export function joinFieldValues(fields: readonly FinalTextField[], values: Final
   return fields.map((field) => values[field]?.trim() ?? "").filter(Boolean).join(" · ")
 }
 
+// ───────────── 편집기에서 바꾼 글자 (글자칸 노드 id 별) ─────────────
+
+/**
+ * x·y: 원래 상자 위치에서 옮긴 거리 (포스터 너비·높이 대비 %, cqw/cqh)
+ * size: 원래 크기 대비 % (100 = 그대로)
+ * color·font·align: 고르면 자동 값보다 먼저 씁니다. (없으면 자동)
+ */
+export type FinalTextOverride = {
+  x: number
+  y: number
+  size: number
+  color?: string
+  font?: string
+  align?: "left" | "center" | "right"
+}
+
+export const DEFAULT_TEXT_OVERRIDE: FinalTextOverride = { x: 0, y: 0, size: 100 }
+export const FINAL_TEXT_SIZE_RANGE = { min: 50, max: 200 } // 글자 크기(%)
+export const FINAL_TEXT_POSITION_LIMIT = 100 // 위치: 포스터 대비 ±100%
+
 // ───────────── 글자 자동 맞춤 ─────────────
 
 export const MIN_TEXT_SCALE = 0.6

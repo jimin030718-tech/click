@@ -13,6 +13,7 @@ import {
   MIN_TEXT_SCALE,
   TEXT_LINE_HEIGHT,
   TEXT_SCALE_STEP,
+  DEFAULT_TEXT_OVERRIDE,
   decorationColor,
   fontSizeCqw,
   joinFieldValues,
@@ -24,6 +25,7 @@ import {
   toLocalPercentBox,
   toPercentBox,
   type FinalPalette,
+  type FinalTextOverride,
   type FinalTextValues,
 } from "@/components/editor/final/finalPosterStyle"
 import styles from "./FinalPosterArtwork.module.css"
@@ -44,6 +46,14 @@ export type FinalPosterArtworkProps = {
   showEmptySlotHint?: boolean
   className?: string
   posterRef?: (node: HTMLDivElement | null) => void
+  /** 편집기에서 바꾼 글자칸별 위치·크기·색·글꼴·정렬 */
+  textOverrides?: Record<string, FinalTextOverride>
+  /** 편집기(4단계)일 때만 true: 글자 클릭 선택, 이동 핸들, 캔버스에서 바로 고치기 */
+  editable?: boolean
+  selectedTextId?: string | null
+  onSelectText?: (nodeId: string) => void
+  /** 캔버스에서 바로 고친 글자 (역할이 하나인 칸만. "가격 · 기간"처럼 묶인 칸은 패널에서 고칩니다) */
+  onTextInput?: (nodeId: string, value: string) => void
 }
 
 export function FinalPosterArtwork({
@@ -57,6 +67,11 @@ export function FinalPosterArtwork({
   showEmptySlotHint,
   className,
   posterRef,
+  textOverrides,
+  editable,
+  selectedTextId,
+  onSelectText,
+  onTextInput,
 }: FinalPosterArtworkProps) {
   const { canvas } = template
   const imageIndex = new Map(template.imageSlots.map((slot, index) => [slot.slotId, index]))
@@ -111,7 +126,10 @@ export function FinalPosterArtwork({
       const value = nodeTextValues?.[id] ?? joinFieldValues(text.fields, textValues)
       if (!value) return null
       const node = layer.node as Layer["node"] & { fontSize?: number }
-      const font = resolveFont(text.fields, fontCombinationId)
+      const override = { ...DEFAULT_TEXT_OVERRIDE, ...textOverrides?.[id] }
+      const font = resolveFont(text.fields, override.font ?? fontCombinationId)
+      const align = override.align ?? textAlign(layer.node.textAlignHorizontal)
+      const box = toPercentBox(layer.bounds, canvas)
       return (
         <FinalText
           key={id}
@@ -119,17 +137,31 @@ export function FinalPosterArtwork({
           value={value}
           box={layer.bounds}
           canvasHeight={canvas.height}
-          style={{
-            ...toPercentBox(layer.bounds, canvas),
+          // 옮긴 거리(cqw/cqh)는 바깥 틀(shell)에, 크기(%)는 글자에 transform 으로 적용합니다.
+          // (react-moveable 은 글자 transform 안의 cqw·cqh 단위를 px 로 잘못 읽어서, 크기 조절 때 위치가 튑니다.
+          //  이동을 바깥 틀로 빼면 Moveable 은 글자의 scale 만 읽고, 틀의 이동은 브라우저가 계산한 px 로 정확히 압니다.)
+          // 줄바꿈·자동 맞춤은 원래 상자 기준 그대로입니다.
+          shellStyle={{
+            ...box,
             height: undefined,
-            minHeight: toPercentBox(layer.bounds, canvas).height,
-            color: textColor(template, layer, palette),
+            minHeight: box.height,
+            transform: override.x || override.y ? `translate3d(${override.x}cqw, ${override.y}cqh, 0)` : undefined,
+          }}
+          style={{
+            color: override.color ?? textColor(template, layer, palette),
             fontFamily: font.family,
             fontWeight: font.weight,
-            textAlign: textAlign(layer.node.textAlignHorizontal),
+            textAlign: align,
             lineHeight: TEXT_LINE_HEIGHT,
+            transform: override.size !== 100 ? `scale(${override.size / 100})` : undefined,
+            transformOrigin: align === "left" ? "left top" : align === "right" ? "right top" : "center top",
           }}
           baseSizeCqw={fontSizeCqw(node.fontSize, canvas)}
+          editable={editable}
+          selected={editable && selectedTextId === id}
+          onSelect={onSelectText}
+          // 역할이 하나인 칸만 캔버스에서 바로 고칩니다.
+          onInput={text.fields.length === 1 ? onTextInput : undefined}
         />
       )
     }
@@ -183,20 +215,34 @@ export function FinalPosterArtwork({
 }
 
 // 글자 한 칸. 상자 높이를 넘으면 글자를 조금씩 줄이고(최소 60%), 그래도 넘치면 아래로 늘어납니다.
+// 편집기에서는 (예전 PosterArtwork 와 같은 방식으로)
+// - data-text = 노드 id: PosterMoveable 이 움직일 글자를 찾는 이름표
+// - data-text-drag: 이동 손잡이·테두리 묶음 (바깥 틀 안에 있어서 글자와 같이 움직임)
+// - 역할이 하나인 칸은 클릭해서 바로 고치고, 다른 곳을 누르면 저장됩니다.
 function FinalText({
   nodeId,
   value,
   box,
   canvasHeight,
+  shellStyle,
   style,
   baseSizeCqw,
+  editable,
+  selected,
+  onSelect,
+  onInput,
 }: {
   nodeId: string
   value: string
   box: { height: number }
   canvasHeight: number
+  shellStyle: CSSProperties
   style: CSSProperties
   baseSizeCqw: number
+  editable?: boolean
+  selected?: boolean
+  onSelect?: (nodeId: string) => void
+  onInput?: (nodeId: string, value: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -232,14 +278,39 @@ function FinalText({
     }
   }, [value, baseSizeCqw, box.height, canvasHeight, style.fontFamily, style.fontWeight])
 
+  const inline = Boolean(editable && onInput)
+
   return (
-    <div
-      ref={ref}
-      className={styles.text}
-      data-node-id={nodeId}
-      style={{ ...style, fontSize: `${baseSizeCqw}cqw` }}
-    >
-      {value}
+    <div className={styles.textShell} style={shellStyle}>
+      <div
+        ref={ref}
+        className={`${styles.text} ${editable ? "editable-text" : ""} ${selected ? "selected" : ""}`}
+        data-node-id={nodeId}
+        data-text={editable ? nodeId : undefined}
+        style={{ ...style, fontSize: `${baseSizeCqw}cqw`, cursor: editable && !inline ? "pointer" : undefined }}
+        role={editable ? "textbox" : undefined}
+        tabIndex={editable ? 0 : undefined}
+        contentEditable={inline}
+        suppressContentEditableWarning
+        onClick={editable ? () => onSelect?.(nodeId) : undefined}
+        onFocus={editable ? () => onSelect?.(nodeId) : undefined}
+        onBlur={inline ? (event) => onInput?.(nodeId, event.currentTarget.textContent ?? "") : undefined}
+      >
+        {value}
+      </div>
+      {selected && (
+        <span
+          data-text-drag={nodeId}
+          contentEditable={false}
+          // 바깥 틀과 같이 움직이므로 따로 옮기지 않습니다.
+          className={styles.dragGroup}
+        >
+          <i className="text-drag-handle" aria-label="글자 상자 이동" />
+          {["top", "right", "bottom", "left"].map((edge) => (
+            <i className={`text-drag-edge edge-${edge}`} aria-hidden="true" key={edge} />
+          ))}
+        </span>
+      )}
     </div>
   )
 }

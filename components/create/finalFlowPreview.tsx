@@ -9,7 +9,7 @@
 
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { FinalTemplateEntry } from "@/components/create/templateCatalog"
-import { finalNodeTextValues } from "@/components/create/finalTextFields"
+import { finalNodeTextValues, requiredTextNodeId } from "@/components/create/finalTextFields"
 import { FinalPosterArtwork } from "@/components/editor/final/FinalPosterArtwork"
 import { resolvePalette } from "@/components/editor/final/finalPosterStyle"
 import { samplePhotosFor } from "@/components/editor/final/finalSampleContent"
@@ -17,10 +17,27 @@ import { adjustHexBrightness } from "@/lib/styles"
 
 export function renderFinalFlowPreview(entry: FinalTemplateEntry, flow: DesignFlowState) {
   const { template } = entry
-  const { finalTexts, step, mood, paletteIndex, brightness, photoPreviews, logoPreview, skipLogo, textStyles } = flow
+  const {
+    finalTexts,
+    step,
+    mood,
+    paletteIndex,
+    brightness,
+    photoPreviews,
+    logoPreview,
+    skipLogo,
+    textStyles,
+    finalTextStyles,
+    selectedFinalText,
+    setSelectedFinalText,
+    setEditorTab,
+    editFinalText,
+  } = flow
   const palette = resolvePalette(mood, paletteIndex)
   const samples = samplePhotosFor(entry.order, template.imageSlots.length)
   const photoSrcs = samples.map((sample, index) => photoPreviews[index] || sample)
+  const editable = step === 4
+  const requiredId = requiredTextNodeId(template)
 
   return (
     // .flow-poster: 예전 미리보기와 같은 틀 (내보내기 화면이 이 이름으로 포스터를 찾습니다)
@@ -33,6 +50,16 @@ export function renderFinalFlowPreview(entry: FinalTemplateEntry, flow: DesignFl
         nodeTextValues={finalNodeTextValues(template, finalTexts, step === 2)}
         photoSrcs={photoSrcs}
         logoSrc={skipLogo ? "" : logoPreview}
+        // 편집기(4단계): 글자칸 선택·이동·크기, 바로 고치기
+        textOverrides={finalTextStyles}
+        editable={editable}
+        selectedTextId={selectedFinalText}
+        onSelectText={(nodeId) => {
+          setSelectedFinalText(nodeId)
+          setEditorTab("text")
+        }}
+        // 역할이 하나인 칸만 들어옵니다 → 입력값 키 = 노드 id
+        onTextInput={(nodeId, value) => editFinalText(nodeId, value, nodeId === requiredId)}
       />
     </div>
   )

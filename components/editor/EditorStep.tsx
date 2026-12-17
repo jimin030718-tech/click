@@ -4,6 +4,7 @@ import { fontCombinations } from "@/lib/styles"
 import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
+import { renderFinalTextPanel } from "@/components/editor/final/FinalTextPanel"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 
 // 4단계: 편집기(배경·글자·사진·로고 부분 수정)
@@ -12,6 +13,7 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 export function renderEditorStep(flow: DesignFlowState) {
   const {
     poster,
+    final,
     imageSlotCount,
     step,
     setStep,
@@ -202,7 +204,10 @@ export function renderEditorStep(flow: DesignFlowState) {
               </div>
             )}
 
-            {editorTab === "text" && (
+            {/* 최종 템플릿: 글자칸(노드 id)별 패널 */}
+            {editorTab === "text" && final && renderFinalTextPanel(flow, final)}
+
+            {editorTab === "text" && !final && (
               <div className="editor-controls text-controls">
                 <div className="control-heading">
                   <span>
