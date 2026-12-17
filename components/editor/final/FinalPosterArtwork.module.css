@@ -10,6 +10,8 @@
 .slot,
 .decoration,
 .textShell,
+.logoShell,
+.slotOutline,
 .clip,
 .clipInner {
   position: absolute;
@@ -26,6 +28,25 @@
   height: 100%;
   max-width: none;
   user-select: none;
+}
+
+/* 원본 크기를 알고 나면: cover × 확대 크기로 칸 안에 직접 놓습니다 (photoPlacement) */
+.slotImagePlaced {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+
+/* 편집기: 고른 사진 칸 테두리 (마스크 모양). 평소엔 숨김 → EditorCanvas.module.css 가 보여줌 */
+.slotOutline {
+  display: none;
+  overflow: visible;
+  z-index: 6;
+  pointer-events: none;
+  fill: none;
+  stroke: #ff2d87;
+  stroke-width: 2px;
 }
 
 .emptySlot {

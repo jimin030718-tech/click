@@ -62,7 +62,14 @@ export type MoveableTextTarget = {
   apply: (selected: string, patch: TextPatch) => void
   /** 이 값이 바뀌면 Moveable 테두리를 다시 맞춥니다 */
   version: unknown
+  /** 움직일 요소를 찾는 이름표 속성 (기본 "data-text"). 최종 템플릿 로고 칸은 "data-logo-slot" */
+  targetAttr?: string
+  /** true 면 핸들 없이 요소 자체를 잡고 끌고, 네 모서리로 크기를 바꿉니다 (로고) */
+  dragSelf?: boolean
 }
+
+// 최종 템플릿(textTarget 사용)에서 스마트 가이드 맞춤 기준이 되는 요소들: 글자칸 + 로고 칸
+const FINAL_SNAP_TARGETS = "[data-text], [data-logo-slot]"
 
 // 지금 움직이는 것: 글자(어떤 글자인지) 또는 로고
 type GestureKind = { kind: "text"; element: string } | { kind: "logo" }
@@ -233,6 +240,20 @@ export default function PosterMoveable({
       root?.querySelectorAll<HTMLElement>("[data-text]") ?? [],
     )
     const poster = root?.querySelector<HTMLElement>(text.posterSelector) ?? null
+    // 최종 템플릿: 글자칸 또는 로고 칸 (예전 템플릿은 아래 원래 코드 그대로)
+    if (textTarget) {
+      const attr = textTarget.targetAttr ?? "data-text"
+      const target = root?.querySelector<HTMLElement>(`[${attr}="${textTarget.selected}"]`) ?? null
+      const handle = textTarget.dragSelf
+        ? target
+        : root?.querySelector<HTMLElement>(`[data-text-drag="${textTarget.selected}"]`) ?? null
+      const others = Array.from(root?.querySelectorAll<HTMLElement>(FINAL_SNAP_TARGETS) ?? []).filter(
+        (element) => element !== target,
+      )
+      const nextFinal: MoveableElements = { target, handle, poster, others }
+      if (!sameElements(nextFinal, elements)) setElements(nextFinal)
+      return
+    }
     const next: MoveableElements =
       logoSelected && logo
         ? // 로고: 로고 자체를 잡고 끕니다. 맞춤 기준은 모든 글자.
@@ -264,6 +285,8 @@ export default function PosterMoveable({
   }, [text.version, logoTransform, form, text.selected, logoSelected, elements])
 
   const isLogo = logoSelected && elements.target?.dataset.logo !== undefined
+  // 핸들 없이 요소 자체를 잡고 끄는지 (예전 로고 또는 최종 템플릿 로고 칸)
+  const dragsSelf = isLogo || Boolean(textTarget?.dragSelf)
 
   // 드래그·크기 조절을 시작할 때 공통으로 시작 값을 적어 둡니다.
   const rememberOrigin = () => {
@@ -362,12 +385,12 @@ export default function PosterMoveable({
       className={styles.moveable}
       target={elements.target}
       // 글자는 이동 핸들만 잡히게, 로고는 로고 자체를 잡고 끕니다.
-      dragTarget={isLogo ? undefined : elements.handle}
+      dragTarget={dragsSelf ? undefined : elements.handle}
       draggable
       scalable
       keepRatio
       // 글자: 오른쪽 위(ne)는 이동 손잡이와 겹쳐서 뺐습니다. 로고는 네 모서리 모두.
-      renderDirections={isLogo ? ["nw", "ne", "sw", "se"] : ["nw", "sw", "se"]}
+      renderDirections={dragsSelf ? ["nw", "ne", "sw", "se"] : ["nw", "sw", "se"]}
       origin={false}
       useResizeObserver
       // 스마트 가이드(정렬선·스냅)

@@ -7,30 +7,35 @@
 //   showEmptySlotHint 가 true(편집 화면)일 때만 빈 사진 칸에 "사진 넣기" 안내를 보여줍니다.
 // - 글자: 줄바꿈 → 최소 60%까지 자동 축소 → 그래도 넘치면 아래로 늘어납니다.
 
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import type { SemanticPosterTemplate } from "@/templates/final/parsePosterTemplate"
 import {
   MIN_TEXT_SCALE,
   TEXT_LINE_HEIGHT,
   TEXT_SCALE_STEP,
+  DEFAULT_LOGO_TRANSFORM,
   DEFAULT_TEXT_OVERRIDE,
   decorationColor,
   fontSizeCqw,
   joinFieldValues,
   maskToClipPath,
+  photoPlacement,
   resolveFont,
   sameBounds,
   textAlign,
   textColor,
   toLocalPercentBox,
   toPercentBox,
+  type FinalLogoTransform,
   type FinalPalette,
+  type FinalPhotoTransform,
   type FinalTextOverride,
   type FinalTextValues,
 } from "@/components/editor/final/finalPosterStyle"
 import styles from "./FinalPosterArtwork.module.css"
 
 type Layer = SemanticPosterTemplate["contentLayers"][number]
+type ImageSlot = SemanticPosterTemplate["imageSlots"][number]
 
 export type FinalPosterArtworkProps = {
   template: SemanticPosterTemplate
@@ -54,6 +59,10 @@ export type FinalPosterArtworkProps = {
   onSelectText?: (nodeId: string) => void
   /** 캔버스에서 바로 고친 글자 (역할이 하나인 칸만. "가격 · 기간"처럼 묶인 칸은 패널에서 고칩니다) */
   onTextInput?: (nodeId: string, value: string) => void
+  /** 사진 칸 순서대로 위치·확대 (편집기에서 바꾼 값) */
+  photoTransforms?: readonly FinalPhotoTransform[]
+  /** 로고 칸(slotId)별 위치·크기 (편집기에서 바꾼 값) */
+  logoTransforms?: Record<string, FinalLogoTransform>
 }
 
 export function FinalPosterArtwork({
@@ -72,6 +81,8 @@ export function FinalPosterArtwork({
   selectedTextId,
   onSelectText,
   onTextInput,
+  photoTransforms,
+  logoTransforms,
 }: FinalPosterArtworkProps) {
   const { canvas } = template
   const imageIndex = new Map(template.imageSlots.map((slot, index) => [slot.slotId, index]))
@@ -84,38 +95,63 @@ export function FinalPosterArtwork({
 
     if (layer.kind === "image") {
       const index = imageIndex.get(id)
-      const slot = index === undefined
-        ? template.logoSlots.find((item) => item.slotId === id)
-        : template.imageSlots[index]
-      if (!slot) return null
-      const isLogo = logoIds.has(id)
-      const src = isLogo ? logoSrc : index === undefined ? "" : photoSrcs?.[index]
-      if (!src && !(showEmptySlotHint && !isLogo)) return null
+      if (index !== undefined) {
+        const slot = template.imageSlots[index]
+        const src = photoSrcs?.[index]
+        if (!src && !showEmptySlotHint) return null
+        return (
+          <FinalPhotoSlot
+            key={id}
+            slot={slot}
+            index={index}
+            canvas={canvas}
+            src={src}
+            transform={photoTransforms?.[index]}
+            hintInk={palette.main}
+            editable={editable}
+          />
+        )
+      }
+      const logo = template.logoSlots.find((item) => item.slotId === id)
+      if (!logo || !logoIds.has(id) || !logoSrc) return null
+      const transform = { ...DEFAULT_LOGO_TRANSFORM, ...logoTransforms?.[id] }
+      // 로고: 옮긴 거리(cqw/cqh)는 바깥 틀에, 크기는 안쪽 상자에 scale 로만.
+      // (react-moveable 이 transform 안의 cqw·cqh 를 px 로 잘못 읽어 튀는 문제를 피하려고 ③-1 글자와 같은 구조)
       return (
         <div
           key={id}
-          className={styles.slot}
-          data-slot-id={id}
-          data-slot-kind={isLogo ? "logo" : "photo"}
-          style={{ ...toPercentBox(slot.bounds, canvas), clipPath: maskToClipPath(slot.mask, slot.bounds) }}
+          className={styles.logoShell}
+          style={{
+            ...toPercentBox(logo.bounds, canvas),
+            transform: transform.x || transform.y ? `translate3d(${transform.x}cqw, ${transform.y}cqh, 0)` : undefined,
+          }}
         >
-          {src ? (
-            // eslint-disable-next-line @next/next/no-img-element
+          <div
+            className={styles.slot}
+            data-slot-id={id}
+            data-slot-kind="logo"
+            // 편집기에서 PosterMoveable 이 로고 칸을 찾는 이름표
+            data-logo-slot={editable ? id : undefined}
+            style={{
+              inset: 0,
+              clipPath: maskToClipPath(logo.mask, logo.bounds),
+              transform: transform.size !== 100 ? `scale(${transform.size / 100})` : undefined,
+              cursor: editable ? "move" : undefined,
+              touchAction: editable ? "none" : undefined,
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={src}
+              src={logoSrc}
               alt=""
               draggable={false}
               className={styles.slotImage}
               style={{
-                objectFit: slot.fit,
-                objectPosition: `${slot.position.x * 100}% ${slot.position.y * 100}%`,
+                objectFit: logo.fit,
+                objectPosition: `${logo.position.x * 100}% ${logo.position.y * 100}%`,
               }}
             />
-          ) : (
-            <span className={styles.emptySlot} style={{ "--hint-ink": palette.main } as CSSProperties}>
-              사진 넣기
-            </span>
-          )}
+          </div>
         </div>
       )
     }
@@ -312,5 +348,100 @@ function FinalText({
         </span>
       )}
     </div>
+  )
+}
+
+// 사진 칸 하나. cover 크기 × 확대로 키운 사진을 칸(마스크) 안에 놓습니다.
+// - 사진 원본 크기를 알기 전에는 object-fit: cover 로 먼저 보여줍니다.
+// - 빈 칸은 편집기에서만 "사진 넣기" 안내 (저장 파일에는 나오지 않음)
+// - 편집기에서는 data-slot-index(사진 번호)와 마스크 모양 테두리(data-slot-outline)를 붙여
+//   EditorCanvas 가 고른 칸·AI 손질 중 표시를 보여줄 수 있게 합니다.
+function FinalPhotoSlot({
+  slot,
+  index,
+  canvas,
+  src,
+  transform,
+  hintInk,
+  editable,
+}: {
+  slot: ImageSlot
+  index: number
+  canvas: { x: number; y: number; width: number; height: number }
+  src?: string
+  transform?: FinalPhotoTransform
+  hintInk: string
+  editable?: boolean
+}) {
+  const [natural, setNatural] = useState<{ src: string; width: number; height: number } | null>(null)
+  const size = natural && natural.src === src ? natural : null
+  const placement = size && transform ? photoPlacement(size, slot.bounds, slot.position, transform) : null
+  const box = toPercentBox(slot.bounds, canvas)
+
+  return (
+    <>
+      <div
+        className={styles.slot}
+        data-slot-id={slot.slotId}
+        data-slot-kind="photo"
+        data-slot-index={index}
+        style={{ ...box, clipPath: maskToClipPath(slot.mask, slot.bounds) }}
+      >
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            className={placement ? styles.slotImagePlaced : styles.slotImage}
+            // 원본 크기 읽기 (이미 다 받아 둔 사진은 onLoad 가 안 올 수 있어서 ref 에서도 확인)
+            ref={(image) => {
+              if (image?.complete && image.naturalWidth && natural?.src !== src) {
+                setNatural({ src, width: image.naturalWidth, height: image.naturalHeight })
+              }
+            }}
+            onLoad={(event) => {
+              const image = event.currentTarget
+              if (image.naturalWidth && image.naturalHeight) {
+                setNatural({ src, width: image.naturalWidth, height: image.naturalHeight })
+              }
+            }}
+            style={placement ?? {
+              objectFit: "cover",
+              objectPosition: `${slot.position.x * 100}% ${slot.position.y * 100}%`,
+            }}
+          />
+        ) : (
+          <span className={styles.emptySlot} style={{ "--hint-ink": hintInk } as CSSProperties}>
+            사진 넣기
+          </span>
+        )}
+      </div>
+      {editable && (
+        // 고른 사진 칸 테두리 (마스크 모양 그대로). 평소엔 숨겨 두고 EditorCanvas 의 CSS 가 보여줍니다.
+        <svg
+          className={styles.slotOutline}
+          data-slot-outline={index}
+          style={box}
+          viewBox={`0 0 ${slot.bounds.width} ${slot.bounds.height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {slot.mask.type === "ellipse" ? (
+            <ellipse
+              cx={slot.bounds.width / 2}
+              cy={slot.bounds.height / 2}
+              rx={slot.bounds.width / 2}
+              ry={slot.bounds.height / 2}
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : slot.mask.type === "polygon" ? (
+            <polygon points={slot.mask.points.map(([x, y]) => `${x},${y}`).join(" ")} vectorEffect="non-scaling-stroke" />
+          ) : (
+            <rect width={slot.bounds.width} height={slot.bounds.height} vectorEffect="non-scaling-stroke" />
+          )}
+        </svg>
+      )}
+    </>
   )
 }

@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react"
@@ -13,9 +14,14 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import { usePhotoAiBusyIndex } from "@/components/editor/PhotoAiTools"
 import type { MoveableTextTarget } from "@/components/editor/PosterMoveable"
 import {
+  DEFAULT_LOGO_TRANSFORM,
   DEFAULT_TEXT_OVERRIDE,
+  FINAL_LOGO_POSITION_LIMIT,
+  FINAL_LOGO_SIZE_RANGE,
   FINAL_TEXT_POSITION_LIMIT,
   FINAL_TEXT_SIZE_RANGE,
+  clampPhotoPan,
+  pointInMask,
 } from "@/components/editor/final/finalPosterStyle"
 import styles from "./EditorCanvas.module.css"
 
@@ -59,6 +65,45 @@ const findPhotoFrameAt = (
   return null
 }
 
+// 최종 템플릿: 누른 위치에 있는 사진 칸을 "마스크 모양" 기준으로 찾습니다.
+// 위에 그려진 칸부터 확인하고, 포스터 밖·마스크(사각형·원·다각형) 밖이면 그 칸이 아닙니다.
+// (hs-a-2 처럼 겹치거나 비스듬한 칸에서 엉뚱한 칸이 잡히지 않게)
+const findFinalPhotoAt = (
+  root: HTMLElement | null,
+  flow: DesignFlowState,
+  x: number,
+  y: number,
+): { index: number; frame: HTMLElement } | null => {
+  const template = flow.final?.template
+  const poster = root?.querySelector<HTMLElement>("[data-template-id]")
+  if (!template || !poster) return null
+  const rect = poster.getBoundingClientRect()
+  if (!rect.width || !rect.height) return null
+  const point = [
+    ((x - rect.left) / rect.width) * template.canvas.width,
+    ((y - rect.top) / rect.height) * template.canvas.height,
+  ] as const
+  const slots = template.imageSlots
+    .map((slot, index) => ({ slot, index }))
+    .sort((a, b) => b.slot.layerOrder - a.slot.layerOrder)
+  for (const { slot, index } of slots) {
+    const visible = slot.visibleBounds
+    if (!visible) continue
+    if (point[0] < visible.x || point[1] < visible.y ||
+        point[0] > visible.x + visible.width || point[1] > visible.y + visible.height) continue
+    if (!pointInMask(slot.mask, slot.bounds, point)) continue
+    const frame = root?.querySelector<HTMLElement>(`[data-slot-index="${index}"]`)
+    if (frame) return { index, frame }
+  }
+  return null
+}
+
+// 예전 템플릿은 예전 방식(사각 틀), 최종 템플릿은 마스크 모양으로 찾습니다.
+const findPhotoAt = (flow: DesignFlowState, x: number, y: number) =>
+  flow.final
+    ? findFinalPhotoAt(flow.canvasPosterRef.current, flow, x, y)
+    : findPhotoFrameAt(flow.canvasPosterRef.current, x, y)
+
 type PhotoDrag = {
   pointerId: number
   index: number
@@ -70,6 +115,8 @@ type PhotoDrag = {
   height: number
   recorded: boolean
   pending: { x: number; y: number } | null
+  // 최종 템플릿: 기본 위치(0~1)와 사진이 칸보다 큰 만큼(px). 이 범위 안에서만 움직여 빈틈이 안 보입니다.
+  final?: { baseX: number; baseY: number; overflowX: number; overflowY: number }
 }
 
 type PhotoWheel = {
@@ -100,6 +147,28 @@ const finalTextTarget = (flow: DesignFlowState): MoveableTextTarget | null => {
   }
 }
 
+// 최종 템플릿: PosterMoveable 이 "고른 로고 칸(slotId)"을 움직이고 finalLogoTransforms 에 저장하게 합니다.
+// 로고는 핸들 없이 로고 자체를 끌고, 네 모서리로 크기를 바꿉니다.
+const finalLogoTarget = (flow: DesignFlowState): MoveableTextTarget | null => {
+  const { selectedFinalLogo, finalLogoTransforms, setFinalLogoTransforms } = flow
+  if (!selectedFinalLogo) return null
+  return {
+    selected: selectedFinalLogo,
+    posterSelector: "[data-template-id]",
+    style: { ...DEFAULT_LOGO_TRANSFORM, ...finalLogoTransforms[selectedFinalLogo] },
+    sizeRange: FINAL_LOGO_SIZE_RANGE,
+    positionLimit: FINAL_LOGO_POSITION_LIMIT,
+    apply: (slotId, patch) =>
+      setFinalLogoTransforms((current) => ({
+        ...current,
+        [slotId]: { ...DEFAULT_LOGO_TRANSFORM, ...current[slotId], ...patch },
+      })),
+    version: finalLogoTransforms,
+    targetAttr: "data-logo-slot",
+    dragSelf: true,
+  }
+}
+
 // 4단계 편집기의 포스터 캔버스 부분.
 // "지금 고른 것이 글자인지, 로고인지, 사진인지"를 여기서 관리합니다.
 // (useDesignFlow는 글자 선택만 알고 있어서, 로고·사진 선택은 편집기 안에서만 따로 기억합니다.
@@ -124,7 +193,14 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   const photoActive = photoSelected && editorTab === "image"
   // AI 사진 손질 중인 사진 번호 → 그 사진 틀에 반투명 덮개 + 로딩 표시
   const aiBusyIndex = usePhotoAiBusyIndex()
-  const finalTarget = flow.final ? finalTextTarget(flow) : null
+  // 최종 템플릿: 로고 탭이면 로고 칸, 아니면 글자칸을 움직입니다.
+  const finalLogoMode = Boolean(flow.final) && editorTab === "logo"
+  const finalTarget = flow.final
+    ? finalLogoMode ? finalLogoTarget(flow) : finalTextTarget(flow)
+    : null
+  // 최종 템플릿: 빈 사진 칸("사진 넣기")을 누르면 그 칸에 올릴 사진 고르기
+  const uploadInputRef = useRef<HTMLInputElement>(null)
+  const uploadIndexRef = useRef(0)
 
   const canvasRef = useRef<HTMLDivElement>(null)
   // 창(window)·휠 이벤트 안에서도 항상 최신 값을 쓰도록 ref에 담아 둡니다.
@@ -183,6 +259,8 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
     stopDragRef.current?.()
     const bounds = frame.getBoundingClientRect()
     const current = flowRef.current.photoTransforms[index]
+    const finalSlot = flowRef.current.final?.template.imageSlots[index]
+    const imageBounds = frame.querySelector("img")?.getBoundingClientRect()
     photoDrag.current = {
       pointerId: event.pointerId,
       index,
@@ -194,11 +272,41 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
       height: bounds.height || 1,
       recorded: false,
       pending: null,
+      final: finalSlot
+        ? {
+            baseX: finalSlot.position.x,
+            baseY: finalSlot.position.y,
+            overflowX: (imageBounds?.width ?? 0) - bounds.width,
+            overflowY: (imageBounds?.height ?? 0) - bounds.height,
+          }
+        : undefined,
+    }
+
+    // 최종 템플릿: 손가락·마우스를 움직인 만큼 사진이 그대로 따라오게(1:1) 위치를 바꿉니다.
+    const finalPan = (drag: PhotoDrag, moveEvent: PointerEvent) => {
+      const info = drag.final!
+      const pan = (start: number, base: number, overflow: number, delta: number) =>
+        overflow > 0.5 ? clampPhotoPan(base, start - (delta / overflow) * 100) : start
+      return {
+        x: Math.round(pan(drag.startX, info.baseX, info.overflowX, moveEvent.clientX - drag.pointerX) * 10) / 10,
+        y: Math.round(pan(drag.startY, info.baseY, info.overflowY, moveEvent.clientY - drag.pointerY) * 10) / 10,
+      }
     }
 
     const move = (moveEvent: PointerEvent) => {
       const drag = photoDrag.current
       if (!drag || moveEvent.pointerId !== drag.pointerId) return
+      if (drag.final) {
+        const { x, y } = finalPan(drag, moveEvent)
+        if (!drag.recorded) {
+          if (x === drag.startX && y === drag.startY) return
+          flowRef.current.captureUndoSnapshot()
+          drag.recorded = true
+        }
+        drag.pending = { x, y }
+        scheduleApply()
+        return
+      }
       const x = clamp(
         drag.startX +
           ((moveEvent.clientX - drag.pointerX) / drag.width) * PHOTO_DRAG_SPEED,
@@ -244,6 +352,14 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   // (PosterArtwork는 홈 화면 카드에서도 쓰여서, 그 안에는 손대지 않고 여기서 한 번에 처리)
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
+    // 최종 템플릿 로고 칸: 그 로고 칸을 고르고 로고 탭으로
+    const finalLogo = target.closest<HTMLElement>("[data-logo-slot]")
+    if (finalLogo) {
+      setPhotoSelected(false)
+      flow.setSelectedFinalLogo(finalLogo.dataset.logoSlot ?? null)
+      if (editorTab !== "logo") setEditorTab("logo")
+      return
+    }
     if (target.closest("[data-logo]")) {
       setPhotoSelected(false)
       if (!logoSelected) {
@@ -262,11 +378,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
 
     // 마우스는 왼쪽 버튼만
     if (event.pointerType === "mouse" && event.button !== 0) return
-    const hit = findPhotoFrameAt(
-      canvasPosterRef.current,
-      event.clientX,
-      event.clientY,
-    )
+    const hit = findPhotoAt(flow, event.clientX, event.clientY)
     if (!hit) {
       setPhotoSelected(false)
       return
@@ -275,12 +387,18 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
     setPhotoSelected(true)
     if (activePhotoIndex !== hit.index) setActivePhotoIndex(hit.index)
     if (editorTab !== "image") setEditorTab("image")
+    // 최종 템플릿의 빈 칸("사진 넣기"): 끌기 대신 사진 고르기 창을 엽니다.
+    if (flow.final && !flow.photoPreviews[hit.index]) {
+      uploadIndexRef.current = hit.index
+      uploadInputRef.current?.click()
+      return
+    }
     startPhotoDrag(event, hit.index, hit.frame)
   }
 
   // 사진을 끌 때 브라우저 기본 "이미지 끌어다 놓기"가 끼어들지 않게 막습니다.
   const handleDragStart = (event: ReactDragEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest(".editorial-image-frame")) {
+    if ((event.target as HTMLElement).closest(".editorial-image-frame, [data-slot-kind]")) {
       event.preventDefault()
     }
   }
@@ -303,11 +421,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
     const onWheel = (event: WheelEvent) => {
       const { active, index } = photoActiveRef.current
       if (!active) return
-      const hit = findPhotoFrameAt(
-        flowRef.current.canvasPosterRef.current,
-        event.clientX,
-        event.clientY,
-      )
+      const hit = findPhotoAt(flowRef.current, event.clientX, event.clientY)
       if (!hit || hit.index !== index) return
       event.preventDefault()
 
@@ -364,7 +478,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   return (
     <div
       ref={canvasRef}
-      className={`${styles.canvas} ${logoSelected ? styles.logoSelected : ""} ${
+      className={`${styles.canvas} ${logoSelected || finalLogoMode ? styles.logoSelected : ""} ${
         photoActive ? styles.photoSelected : ""
       }`}
       data-active-photo={photoActive ? activePhotoIndex : undefined}
@@ -379,7 +493,27 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
       )}
       {/* 최종 템플릿: 글자칸 이동·크기 (사진·로고 편집은 ③-2에서) */}
       {!photoActive && flow.final && finalTarget && (
-        <PosterMoveable flow={flow} logoSelected={false} textTarget={finalTarget} />
+        <PosterMoveable
+          key={finalLogoMode ? "logo" : "text"}
+          flow={flow}
+          logoSelected={false}
+          textTarget={finalTarget}
+        />
+      )}
+      {flow.final && (
+        // 빈 사진 칸을 눌렀을 때 쓰는 숨은 파일 고르기 (고른 칸 하나에만 들어갑니다)
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          hidden
+          onChange={(event: ChangeEvent<HTMLInputElement>) => {
+            const index = uploadIndexRef.current
+            flow.readPhoto(index, event)
+            flow.updatePhotoTransform(index, { x: 0, y: 0, scale: 1 }, false)
+            event.target.value = ""
+          }}
+        />
       )}
     </div>
   )

@@ -194,6 +194,67 @@ export const DEFAULT_TEXT_OVERRIDE: FinalTextOverride = { x: 0, y: 0, size: 100 
 export const FINAL_TEXT_SIZE_RANGE = { min: 50, max: 200 } // 글자 크기(%)
 export const FINAL_TEXT_POSITION_LIMIT = 100 // 위치: 포스터 대비 ±100%
 
+// ───────────── 사진 칸: 마스크 안인지, 사진 놓을 자리 ─────────────
+
+/** 포스터 좌표의 점이 칸 마스크(사각형·타원·다각형) 안에 있는지 */
+export function pointInMask(mask: Mask, bounds: Bounds, [x, y]: readonly [number, number]) {
+  const { x: left, y: top, width, height } = bounds
+  if (x < left || y < top || x > left + width || y > top + height) return false
+  if (mask.type === "ellipse") return ((x - left) / width * 2 - 1) ** 2 + ((y - top) / height * 2 - 1) ** 2 <= 1
+  if (mask.type === "polygon") {
+    // 볼록 다각형: 모든 변에 대해 같은 쪽에 있으면 안쪽 (maskPoints 는 칸 왼쪽 위 기준)
+    const px = x - left
+    const py = y - top
+    const turns = mask.points.map(([ax, ay], i) => {
+      const [bx, by] = mask.points[(i + 1) % mask.points.length]
+      return (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+    })
+    return turns.every((v) => v >= -1e-6) || turns.every((v) => v <= 1e-6)
+  }
+  return true
+}
+
+/** 사진 칸 편집 값. x·y: 기본 위치(slot.position)에서 옮긴 정도(%), scale: 1 = 칸을 꼭 덮는 크기 */
+export type FinalPhotoTransform = { x: number; y: number; scale: number }
+export const FINAL_PHOTO_SCALE_RANGE = { min: 1, max: 1.8 }
+
+/** 옮긴 정도(x 또는 y)가 사진이 칸을 빈틈없이 덮는 범위를 넘지 않게 제한 (기본 위치 0~1 기준) */
+export function clampPhotoPan(base: number, value: number) {
+  return Math.max(-base * 100, Math.min((1 - base) * 100, value))
+}
+
+/**
+ * 사진이 칸 안에서 놓일 자리 (칸 대비 %).
+ * cover 크기 × scale 로 키운 뒤, object-position 처럼 0~1 위치(기본 위치 + 옮긴 정도)로 놓습니다.
+ * 위치가 0~1 안이면 사진이 언제나 칸을 빈틈없이 덮습니다.
+ */
+export function photoPlacement(
+  natural: { width: number; height: number },
+  slot: Bounds,
+  base: { x: number; y: number },
+  transform: FinalPhotoTransform,
+) {
+  const cover = Math.max(slot.width / natural.width, slot.height / natural.height) * transform.scale
+  const width = natural.width * cover
+  const height = natural.height * cover
+  const px = Math.max(0, Math.min(1, base.x + transform.x / 100))
+  const py = Math.max(0, Math.min(1, base.y + transform.y / 100))
+  return {
+    left: `${(((slot.width - width) * px) / slot.width) * 100}%`,
+    top: `${(((slot.height - height) * py) / slot.height) * 100}%`,
+    width: `${(width / slot.width) * 100}%`,
+    height: `${(height / slot.height) * 100}%`,
+  }
+}
+
+// ───────────── 로고 칸 편집 값 ─────────────
+
+/** x·y: 원래 자리에서 옮긴 거리 (포스터 대비 %, cqw/cqh), size: 원래 크기 대비 % */
+export type FinalLogoTransform = { x: number; y: number; size: number }
+export const DEFAULT_LOGO_TRANSFORM: FinalLogoTransform = { x: 0, y: 0, size: 100 }
+export const FINAL_LOGO_SIZE_RANGE = { min: 50, max: 180 }
+export const FINAL_LOGO_POSITION_LIMIT = 100
+
 // ───────────── 글자 자동 맞춤 ─────────────
 
 export const MIN_TEXT_SCALE = 0.6
