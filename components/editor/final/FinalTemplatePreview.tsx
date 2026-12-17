@@ -9,32 +9,14 @@ import { finalPosterTemplates } from "@/templates/final/catalog"
 import { fontCombinations, moodPresets } from "@/lib/styles"
 import { savePosterPng } from "@/components/editor/exportPoster"
 import { FinalPosterArtwork } from "@/components/editor/final/FinalPosterArtwork"
-import { paletteCount, resolvePalette, type FinalTextValues } from "@/components/editor/final/finalPosterStyle"
+import { paletteCount, resolvePalette } from "@/components/editor/final/finalPosterStyle"
+import {
+  LONG_SAMPLE_TEXT,
+  SAMPLE_LOGO,
+  SHORT_SAMPLE_TEXT,
+  samplePhotosFor,
+} from "@/components/editor/final/finalSampleContent"
 import styles from "./FinalPosterArtwork.module.css"
-
-// 예시 사진은 지금 있는 /assets/posters/*.jpg 로 임시 대체
-const SAMPLE_PHOTOS = ["promotion", "music", "bookstore", "community", "notice"].map(
-  (name) => `/assets/posters/${name}.jpg`,
-)
-const SAMPLE_LOGO = "/assets/click-logo.png"
-
-const SHORT_TEXT: FinalTextValues = {
-  title: "수박 빙수",
-  subtitle: "여름 한정 메뉴",
-  price: "6,500원",
-  period: "7.1 – 8.31",
-  flavor: "수박 · 연유",
-  info: "매일 11시 오픈",
-}
-
-const LONG_TEXT: FinalTextValues = {
-  title: "시원하고 달콤한 여름 한정 생과일 수박 빙수",
-  subtitle: "직접 갈아 만든 수박 얼음 위에 연유를 듬뿍 올렸어요",
-  price: "6,500원 (2인 세트 12,000원)",
-  period: "2026년 7월 1일 – 8월 31일",
-  flavor: "수박 · 연유 · 팥 · 떡",
-  info: "매일 오전 11시부터 밤 10시까지, 재료 소진 시 조기 마감",
-}
 
 export function FinalTemplatePreview() {
   const [mood, setMood] = useState("modern")
@@ -50,13 +32,11 @@ export function FinalTemplatePreview() {
   const [message, setMessage] = useState("")
 
   const palette = resolvePalette(mood, paletteIndex)
-  const textValues = longText ? LONG_TEXT : SHORT_TEXT
+  const textValues = longText ? LONG_SAMPLE_TEXT : SHORT_SAMPLE_TEXT
   const selected = finalPosterTemplates.find((template) => template.id === selectedId) ?? finalPosterTemplates[0]
 
   const photosFor = (templateIndex: number, count: number) =>
-    withPhotos
-      ? Array.from({ length: count }, (_, i) => SAMPLE_PHOTOS[(templateIndex + i) % SAMPLE_PHOTOS.length])
-      : []
+    withPhotos ? samplePhotosFor(templateIndex, count) : []
 
   const commonProps = {
     palette,
