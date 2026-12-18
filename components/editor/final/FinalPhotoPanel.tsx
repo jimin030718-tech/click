@@ -4,7 +4,7 @@
 // - 사진 칸 고르기 (포스터의 사진 칸을 눌러도 골라집니다. 마스크 모양 밖은 그 칸이 아니에요)
 // - 사진 올리기·교체 (그 칸 하나만, 위치·확대는 처음 값으로)
 // - 확대 슬라이더(100~180%), 원래 위치로 → 되돌리기 1칸씩
-// - AI 사진 손질: 고른 칸 하나만 바뀝니다. 빈 칸이면 버튼이 꺼져요.
+// - AI 사진 손질(상업 사진처럼 보정): 고른 칸 하나만 바뀝니다. 빈 칸이면 버튼이 꺼져요.
 // 사진 주소·위치·확대는 useDesignFlow 의 photoPreviews·photoTransforms (imageSlots 순서 = AI 사진 번호)
 
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
@@ -24,7 +24,6 @@ const slotLabel = (slot: ImageSlot, index: number, count: number) => {
 export function renderFinalPhotoPanel(flow: DesignFlowState, entry: FinalTemplateEntry) {
   const {
     photoPreviews,
-    setPhotoPreviews,
     photoTransforms,
     activePhotoIndex,
     setActivePhotoIndex,
@@ -78,8 +77,7 @@ export function renderFinalPhotoPanel(flow: DesignFlowState, entry: FinalTemplat
       </label>
 
       <PhotoAiTools
-        photoPreviews={photoPreviews}
-        setPhotoPreviews={setPhotoPreviews}
+        flow={flow}
         activePhotoIndex={index}
         // 최종 템플릿에는 기본 사진이 없어서, 빈 칸이면 AI 버튼이 꺼집니다.
         fallbackSrc=""

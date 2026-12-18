@@ -8,7 +8,8 @@ import LoadBusinessInfo from "@/components/create/LoadBusinessInfo"
 import RememberBusinessInfo from "@/components/create/RememberBusinessInfo"
 import UploadStatusNote from "@/components/create/UploadStatusNote"
 import { finalPhotoTitle, renderFinalTextSection } from "@/components/create/FinalInfoFields"
-import { renderAiPhotoFields } from "@/components/create/AiPhotoFields"
+import { renderAiPhotoFields, renderBusinessKindField } from "@/components/create/AiPhotoFields"
+import { LogoAiTools } from "@/components/editor/LogoAiTools"
 
 // 2단계: 사진·로고·문구 정보 입력
 // 상태는 useDesignFlow에 있고, 이 함수는 화면만 그립니다.
@@ -121,6 +122,7 @@ export function renderInfoStep(flow: DesignFlowState) {
               </div>
               <b>필수</b>
             </div>
+            {renderBusinessKindField(flow)}
             <div className={`photo-slot-grid slots-${imageSlotCount}`}>
               {photoPreviews.map((photo, index) => (
                 <UploadField
@@ -412,6 +414,8 @@ export function renderInfoStep(flow: DesignFlowState) {
                 onRemove={() => setLogoPreview("")}
               />
             )}
+            {/* 로고 그림은 하나라서, 로고 자리가 여러 곳이어도 한 번만 지우면 돼요. */}
+            {!skipLogo && logoPreview && <LogoAiTools flow={flow} />}
             <label className="alternative-check">
               <input
                 type="checkbox"

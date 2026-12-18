@@ -25,8 +25,8 @@ import { isDbConfigured, sql, upsertUser } from "@/lib/db"
  */
 export const AI_LIMITS = {
   generate: 10, // 포스터 AI 생성
-  "remove-bg": 20, // 누끼 따기 (배경 지우기)
-  upscale: 10, // 사진 화질 올리기
+  "remove-bg": 20, // 로고 배경 지우기 (누끼)
+  enhance: 10, // 사진을 상업 사진처럼 보정 (nano-banana-3/edit, 2K)
 } as const
 
 export type AiFeature = keyof typeof AI_LIMITS
