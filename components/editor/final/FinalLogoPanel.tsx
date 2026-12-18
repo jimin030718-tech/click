@@ -13,6 +13,7 @@ import {
   FINAL_LOGO_POSITION_LIMIT,
   FINAL_LOGO_SIZE_RANGE,
 } from "@/components/editor/final/finalPosterStyle"
+import { LogoAiTools } from "@/components/editor/LogoAiTools"
 import styles from "./FinalTextPanel.module.css"
 
 export function renderFinalLogoPanel(flow: DesignFlowState, entry: FinalTemplateEntry) {
@@ -110,6 +111,8 @@ export function renderFinalLogoPanel(flow: DesignFlowState, entry: FinalTemplate
         />
         {logoPreview ? "다른 로고로 교체" : "로고 파일 추가"}
       </label>
+      {/* 로고 그림은 하나라서 칸이 여러 개여도 한 번만 지우면 모든 칸이 같이 바뀌어요. */}
+      {logoPreview && <LogoAiTools flow={flow} />}
 
       {logoPreview && (
         <>

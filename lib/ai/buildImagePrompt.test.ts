@@ -229,3 +229,26 @@ test("Figma photo moods keep only atmosphere and texture, never poster layout wo
     ok(buildImagePrompt({ ...base, moodId, imageDescription: "딸기 라떼" }).includes(text))
   }
 })
+
+test("상업 사진 보정(카페·식당)은 경민님 원문 번역·칸 비율·포스터 무드를 쓰고 진짜 상품을 지켜요", () => {
+  const prompt = buildImagePrompt({
+    purpose: "reference-food", hasReferenceImage: true, templateId: "hs-a-2", moodId: "natural",
+    paletteIndex: 0, paletteSource: "design-candidate", subjectKind: "food",
+  })
+  match(prompt, /Improve the attached photo into a premium commercial photograph/)
+  match(prompt, /Compose it in a \d+:\d+ aspect ratio to fit the poster's photo slot/)
+  match(prompt, /Match the poster's selected mood: .*fresh, grounded, calming/)
+  ok(prompt.includes(designMoods.natural.palettes[0].background), "palette background")
+  match(prompt, /keep the original camera angle/)
+  match(prompt, /Keep existing labels, printed marks, and the subject's original colors/)
+  match(prompt, /Do not add ingredients, portions, or decorations/)
+  doesNotMatch(prompt, /A4|French chic|프렌치/)
+  match(prompt, /Do not add any text, logos, or watermarks/)
+  throws(() => buildImagePrompt({ purpose: "reference-food", templateId: "hs-a-2", moodId: "natural" } as never), /hasReferenceImage/)
+})
+
+test("상업 사진 보정은 예전 템플릿에서도 칸 비율을 넣어요", () => {
+  const prompt = buildImagePrompt({ purpose: "reference-food", hasReferenceImage: true, templateId: "promotion-bottom", moodId: "modern", imageSlotIndex: 1 })
+  match(prompt, /Compose it in a 9:16 aspect ratio/)
+  match(prompt, /right slot.*tall portrait/)
+})

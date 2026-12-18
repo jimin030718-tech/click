@@ -152,9 +152,8 @@ test("requires a genuine bounded PNG and rejects mismatched, truncated or invali
   }
 })
 
-test("both deployed photo model settings still request PNG without a prompt", () => {
+test("the deployed photo model setting still requests PNG without a prompt", () => {
   deepStrictEqual(AI_PHOTO_MODELS, {
-    "remove-bg": { model: "fal-ai/birefnet", input: { model: "General Use (Light)", output_format: "png" } },
-    upscale: { model: "fal-ai/esrgan", input: { scale: 2, model: "RealESRGAN_x4plus", output_format: "png" } },
+    "remove-bg": { model: "fal-ai/birefnet", input: { model: "General Use (Heavy)", output_format: "png" } },
   })
 })

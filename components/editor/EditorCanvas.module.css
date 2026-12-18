@@ -147,3 +147,31 @@
   animation: aiSpin 0.8s linear infinite;
   pointer-events: none;
 }
+
+/* AI 로고 배경 지우는 중인 로고 칸: 반투명 덮개 + 작은 로딩 표시 (예전 템플릿 data-logo, 최종 템플릿 data-logo-slot) */
+.canvas[data-logo-busy] :global([data-logo])::before,
+.canvas[data-logo-busy] :global([data-logo-slot])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(255 255 255 / 60%);
+  pointer-events: none;
+}
+
+.canvas[data-logo-busy] :global([data-logo])::after,
+.canvas[data-logo-busy] :global([data-logo-slot])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 2px solid rgb(0 0 0 / 15%);
+  border-top-color: #ff2d87;
+  border-radius: 50%;
+  animation: aiSpin 0.8s linear infinite;
+  pointer-events: none;
+}

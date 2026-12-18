@@ -5,6 +5,7 @@ import { WorkflowSteps } from "@/components/ui/WorkflowSteps"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import { AiPhotoRegenerate } from "@/components/editor/AiPhotoRegenerate"
 import { PhotoAiTools } from "@/components/editor/PhotoAiTools"
+import { LogoAiTools } from "@/components/editor/LogoAiTools"
 import { renderFinalTextPanel } from "@/components/editor/final/FinalTextPanel"
 import { renderFinalPhotoPanel } from "@/components/editor/final/FinalPhotoPanel"
 import { renderFinalLogoPanel } from "@/components/editor/final/FinalLogoPanel"
@@ -21,7 +22,6 @@ export function renderEditorStep(flow: DesignFlowState) {
     step,
     setStep,
     photoPreviews,
-    setPhotoPreviews,
     logoPreview,
     setLogoPreview,
     setSkipLogo,
@@ -421,8 +421,7 @@ export function renderEditorStep(flow: DesignFlowState) {
                   <span>사진을 드래그해 위치를 조절하세요</span>
                 </div>
                 <PhotoAiTools
-                  photoPreviews={photoPreviews}
-                  setPhotoPreviews={setPhotoPreviews}
+                  flow={flow}
                   activePhotoIndex={activePhotoIndex}
                   fallbackSrc={`/assets/posters/${poster.type}.jpg`}
                 />
@@ -495,6 +494,7 @@ export function renderEditorStep(flow: DesignFlowState) {
                   />
                   {logoPreview ? "다른 로고로 교체" : "로고 파일 추가"}
                 </label>
+                {logoPreview && <LogoAiTools flow={flow} />}
                 {logoPreview && (
                   <>
                     <label className="range-control">

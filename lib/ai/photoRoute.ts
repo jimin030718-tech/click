@@ -1,4 +1,4 @@
-// Shared composition for the remove-bg and upscale route handlers.
+// Shared composition for the remove-bg (logo background removal) route handler.
 import { put } from "@vercel/blob"
 import { isDbConfigured } from "@/lib/db"
 import { checkAiQuota, recordAiUsage } from "@/lib/db/aiUsage"

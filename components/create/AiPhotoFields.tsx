@@ -5,36 +5,46 @@ import styles from "./AiPhotoFields.module.css"
 
 const DESCRIPTION_MAX = 60
 
+// 2단계 "01 사진" 맨 위: "어떤 가게인가요?" 두 버튼.
+// 직접 올린 사진을 4단계에서 보정할 때도, AI 예시 사진을 만들 때도 이 값으로 음식/상품 지시를 고릅니다.
+// 화면 상태에만 두고 저장하지 않아요. (4단계 보정 버튼 아래에서도 바꿀 수 있어요)
+export function renderBusinessKindField(flow: DesignFlowState) {
+  const { businessKind, setBusinessKind } = flow
+  return (
+    <div className={`${styles.kind} ${styles.kindTop}`} role="radiogroup" aria-label="어떤 가게인가요?">
+      <span>어떤 가게인가요?</span>
+      <div>
+        {([
+          ["food", "카페·식당"],
+          ["product", "그 밖의 가게"],
+        ] as const).map(([kind, label]) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={businessKind === kind}
+            key={kind}
+            onClick={() => setBusinessKind(kind)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <small>AI로 사진을 만들거나 보정할 때 가게 종류에 맞춰 다듬어요.</small>
+    </div>
+  )
+}
+
 // 2단계: "직접 찍은 사진이 없어요"를 켰을 때, 사진이 비어 있는 칸마다 "어떤 사진이 필요한가요?" 설명 입력칸.
 // 비워 두면 입력한 제목·메뉴 정보로 대신 만듭니다. (실제 만들기는 3단계 "AI 포스터 생성하기" 때)
 export function renderAiPhotoFields(flow: DesignFlowState) {
-  const { useAiImage, photoPreviews, photoDescriptions, setPhotoDescriptions, imageSlotCount, businessKind, setBusinessKind } = flow
+  const { useAiImage, photoPreviews, photoDescriptions, setPhotoDescriptions, imageSlotCount, businessKind } = flow
   if (!useAiImage) return null
   const emptySlots = photoPreviews.flatMap((photo, index) => (photo ? [] : [index]))
   if (!emptySlots.length) return null
 
   return (
     <div className={`dynamic-fields ${styles.fields}`}>
-      {/* 어떤 가게인지에 따라 사진 만들기 지시가 달라져요 (음식 사진 / 상품 사진). 화면에만 두고 저장하지 않아요. */}
-      <div className={styles.kind} role="radiogroup" aria-label="어떤 가게인가요?">
-        <span>어떤 가게인가요?</span>
-        <div>
-          {([
-            ["food", "카페·식당"],
-            ["product", "그 밖의 가게"],
-          ] as const).map(([kind, label]) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={businessKind === kind}
-              key={kind}
-              onClick={() => setBusinessKind(kind)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* "어떤 가게인가요?" 는 "01 사진" 맨 위로 옮겼어요 (renderBusinessKindField) */}
       {emptySlots.map((index) => {
         const value = photoDescriptions[index] ?? ""
         const slotName = imageSlotCount > 1 ? `사진 ${index + 1}` : "메인 사진"

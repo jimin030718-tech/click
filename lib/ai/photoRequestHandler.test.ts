@@ -2,7 +2,7 @@ import { deepStrictEqual, strictEqual } from "node:assert/strict"
 import { test } from "node:test"
 import { isTrustedAiOrigin } from "./aiRequest"
 import type { AiPhotoFeature } from "./config"
-import { createPhotoRequestHandler } from "./photoRequestHandler"
+import { createPhotoRequestHandler, isPublicBlobUrl } from "./photoRequestHandler"
 
 const origin = "https://click.example"
 const imageUrl = "https://store.public.blob.vercel-storage.com/photos/test.png"
@@ -45,15 +45,26 @@ function request(body: BodyInit = validBody, headers: Record<string, string> = {
   } as RequestInit)
 }
 
-test("POST handler accepts the existing single imageUrl contract for both features", async () => {
+test("POST handler accepts the existing single imageUrl contract", async () => {
   const { handle, calls } = fixture()
-  for (const feature of ["remove-bg", "upscale"] as const) {
-    const response = await handle(request(validBody, { "content-type": "application/json; charset=UTF-8",
-      "content-length": String(Buffer.byteLength(validBody)) }), feature)
-    strictEqual(response.status, 200)
-    deepStrictEqual(await response.json(), { url: resultUrl, mock: false, remaining: 9 })
+  const response = await handle(request(validBody, { "content-type": "application/json; charset=UTF-8",
+    "content-length": String(Buffer.byteLength(validBody)) }), "remove-bg")
+  strictEqual(response.status, 200)
+  deepStrictEqual(await response.json(), { url: resultUrl, mock: false, remaining: 9 })
+  deepStrictEqual(calls, ["remove-bg"])
+})
+
+test("only our Blob folders (photos/, logos/, ai/) are accepted", async () => {
+  for (const path of ["photos/a.jpg", "logos/logo-x.png", "ai/remove-bg-x.png"]) {
+    strictEqual(isPublicBlobUrl(`https://store.public.blob.vercel-storage.com/${path}`), true)
   }
-  deepStrictEqual(calls, ["remove-bg", "upscale"])
+  for (const path of ["other/a.png", "a.png", "photosx/a.png", "photos/../other/a.png"]) {
+    strictEqual(isPublicBlobUrl(`https://store.public.blob.vercel-storage.com/${path}`), false)
+  }
+  const { handle, calls } = fixture()
+  const response = await handle(request(JSON.stringify({ imageUrl: "https://store.public.blob.vercel-storage.com/other/a.png" })), "remove-bg")
+  strictEqual(response.status, 400)
+  strictEqual(calls.length, 0)
 })
 
 test("POST rejects claimed and streamed oversized bodies, including understated lengths", async () => {
@@ -66,13 +77,13 @@ test("POST rejects claimed and streamed oversized bodies, including understated 
       },
       cancel() { cancelled = true },
     })
-    const response = await handle(request(body, length ? { "content-length": length } : {}), "upscale")
+    const response = await handle(request(body, length ? { "content-length": length } : {}), "remove-bg")
     strictEqual(response.status, 413)
     strictEqual(cancelled, true)
     deepStrictEqual([calls.length, quotaCalls.length], [0, 0])
   }
   const { handle } = fixture()
-  strictEqual((await handle(request(validBody, { "content-length": "16385" }), "upscale")).status, 413)
+  strictEqual((await handle(request(validBody, { "content-length": "16385" }), "remove-bg")).status, 413)
 })
 
 test("POST rejects malformed lengths, JSON, UTF-8, fields and media types before checking quota", async () => {
@@ -97,7 +108,7 @@ test("POST rejects missing or forged Origins regardless of request URL and proxy
     const input = request(validBody, { host: "outside.example", "x-forwarded-host": "outside.example" })
     if (value === undefined) input.headers.delete("origin")
     else input.headers.set("origin", value)
-    strictEqual((await handle(input, "upscale")).status, 403)
+    strictEqual((await handle(input, "remove-bg")).status, 403)
   }
   deepStrictEqual([calls.length, quotaCalls.length], [0, 0])
 })
@@ -123,13 +134,11 @@ const guardCases: Array<[string, Partial<Services>, number]> = [
   ["사용량 초과", { checkAiQuota: async () => ({ ok: false, status: 429, message: "한도를 사용했어요." }) }, 429],
 ]
 for (const [name, services, status] of guardCases) {
-  test(`POST ${name}: 두 사진 기능 모두 fal 0회`, async () => {
+  test(`POST ${name}: 배경 지우기 fal 0회`, async () => {
     const { handle, calls } = fixture(services)
-    for (const feature of ["remove-bg", "upscale"] as const) {
-      const response = await handle(request(), feature)
-      strictEqual(response.status, status)
-      strictEqual((await response.text()).includes("internal DB error"), false)
-    }
+    const response = await handle(request(), "remove-bg")
+    strictEqual(response.status, status)
+    strictEqual((await response.text()).includes("internal DB error"), false)
     strictEqual(calls.length, 0)
   })
 }

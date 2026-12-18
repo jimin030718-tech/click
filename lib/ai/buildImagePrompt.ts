@@ -8,10 +8,12 @@ import { moodPresets } from "../styles"
 import { resolveImageAnalysisMood, type MoodSelection } from "./imageAnalysisMood"
 import { moodPrompts, paletteArtDirections } from "./moodPrompts"
 import { slotAspectRatio } from "./slotAspectRatio"
-import { figmaPhotoMoods, foodDescriptionPrompt, generalDescriptionPrompt, productDescriptionPrompt } from "./teamPromptAdaptations"
+import {
+  figmaPhotoMoods, foodDescriptionPrompt, foodEnhancePrompt, generalDescriptionPrompt, productDescriptionPrompt,
+} from "./teamPromptAdaptations"
 
 type ImagePurpose =
-  | { purpose: "reference-product"; hasReferenceImage: true }
+  | { purpose: "reference-product" | "reference-food"; hasReferenceImage: true }
   | { purpose: "from-description" | "background"; hasReferenceImage?: false }
 
 const subjectDetailLabels = {
@@ -133,14 +135,16 @@ export function buildImagePrompt(input: BuildImagePromptInput): string {
     : screenAutoPalette
       ? [[designMoods.modern.palettes[0].background, designMoods.modern.palettes[0].accent]]
       : preset.palettes.map(([background, , accent]) => [background, accent])
-  if (purpose !== "reference-product" && purpose !== "from-description" && purpose !== "background") {
+  if (purpose !== "reference-product" && purpose !== "reference-food" &&
+      purpose !== "from-description" && purpose !== "background") {
     throw new Error("Unknown purpose.")
   }
-  if (purpose === "reference-product" && hasReferenceImage !== true) {
-    throw new Error('hasReferenceImage must be true for purpose "reference-product".')
+  const isReference = purpose === "reference-product" || purpose === "reference-food"
+  if (isReference && hasReferenceImage !== true) {
+    throw new Error(`hasReferenceImage must be true for purpose "${purpose}".`)
   }
-  if (purpose !== "reference-product" && hasReferenceImage !== undefined && hasReferenceImage !== false) {
-    throw new Error('hasReferenceImage is only supported for purpose "reference-product".')
+  if (!isReference && hasReferenceImage !== undefined && hasReferenceImage !== false) {
+    throw new Error('hasReferenceImage is only supported for reference purposes.')
   }
   if (hasPosterReferenceImage !== undefined && typeof hasPosterReferenceImage !== "boolean") {
     throw new TypeError("hasPosterReferenceImage must be a boolean.")
@@ -235,6 +239,25 @@ export function buildImagePrompt(input: BuildImagePromptInput): string {
     base ? `Scene colors: Use ${base} and ${accent} for the surroundings.` : "",
     base && candidateMoodId ? `Palette variation: ${paletteArtDirections[candidateMoodId][paletteIndex!]}` : "",
   ].filter(Boolean).join(" ")
+  // "상업 사진처럼 보정" (카페·식당): 경민님 원문(lowQualityFoodOriginal). 원문·번역 대조는 teamPromptAdaptations.ts
+  // 사진 칸 비율·포스터 무드·팔레트·칸 구도는 위 "설명으로 만들기"와 같은 값을 씁니다.
+  if (purpose === "reference-food") {
+    const enhance = foodEnhancePrompt
+    return [
+      subjectPriorities,
+      enhance.intro,
+      aspectRatio ? enhance.aspectRatio(aspectRatio) : "",
+      `${enhance.moodLabel}: ${figmaMood ? `${mood.atmosphere}; ${figmaMood}` : mood.atmosphere}.`,
+      `Background and color: ${backgroundAndColor}`,
+      userDetails(description, keywords, details),
+      [enhance.fidelity, enhance.preserve, enhance.framing].join("\n"),
+      `Placement: ${composition}`,
+      hasPosterReferenceImage ? posterReferenceDirection : "",
+      [enhance.composition, enhance.lighting, enhance.color, enhance.cleanup, enhance.avoid, enhance.noAddition, enhance.finish].join("\n"),
+      `${singleImage} ${enhance.noText}`,
+    ].filter(Boolean).join("\n\n")
+  }
+
   const subject = description ?? keywords
   // 값이 있는 칸만 넣습니다. (비어 있는 칸은 noInventionLine 한 줄로 대신)
   const filled: [string, string | undefined][] = [
