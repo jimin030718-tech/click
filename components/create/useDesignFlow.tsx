@@ -441,6 +441,29 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     }))
   }
 
+  // 편집기(4단계) 글자 탭에서 폰트 조합을 고를 때: 포스터 전체 글자에 적용 (2단계 폰트 선택과 같은 동작)
+  // 예전에 칸별로 따로 고른 글꼴은 지워서 모든 칸이 같은 조합을 따르게 합니다. (되돌리기 1칸)
+  const applyFinalFont = (fontId: string) => {
+    const alreadyApplied =
+      Object.values(textStyles).every((style) => style.font === fontId) &&
+      Object.values(finalTextStyles).every((style) => style.font === undefined)
+    if (alreadyApplied) return
+    captureUndoSnapshot()
+    setTextStyles((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([key, style]) => [key, { ...style, font: fontId }]),
+      ) as Record<TextElement, TextObjectStyle>,
+    )
+    setFinalTextStyles((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([key, style]) => {
+          const { font: _font, ...rest } = style
+          return [key, rest]
+        }),
+      ),
+    )
+  }
+
   const formatPrice = (value: string) => {
     const digits = value.replace(/\D/g, "")
     updateForm(
@@ -770,6 +793,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     finalTextStyles,
     setFinalTextStyles,
     updateFinalTextStyle,
+    applyFinalFont,
     selectedFinalText,
     setSelectedFinalText,
     finalLogoTransforms,

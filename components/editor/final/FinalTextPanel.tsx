@@ -3,7 +3,8 @@
 // 4단계 편집기 → 글자 탭 (최종 템플릿 전용)
 // - 글자칸 목록에서 고르기 (캔버스에서 글자를 눌러도 골라집니다)
 // - 글자 내용 고치기 ("가격 · 기간"처럼 묶인 칸은 입력칸 2개)
-// - 크기, 색(고르면 자동 색보다 우선), 글꼴 조합, 정렬
+// - 크기, 색(고르면 자동 색보다 우선), 정렬은 고른 글자칸만 바뀌고
+// - 글꼴 조합은 포스터 전체 글자에 적용됩니다 (2단계 폰트 선택과 같은 동작, applyFinalFont)
 // 위치·크기·색 등은 글자칸(노드 id)별로 useDesignFlow 의 finalTextStyles 에 저장되고, 바꿀 때마다 되돌리기 1칸입니다.
 // 상태는 useDesignFlow 에 있고, 이 함수는 화면만 그립니다(함수로 호출).
 
@@ -31,6 +32,7 @@ export function renderFinalTextPanel(flow: DesignFlowState, entry: FinalTemplate
     setSelectedFinalText,
     editFinalText,
     updateFinalTextStyle,
+    applyFinalFont,
     textStyles,
     mood,
     paletteIndex,
@@ -109,7 +111,7 @@ export function renderFinalTextPanel(flow: DesignFlowState, entry: FinalTemplate
       </div>
 
       <div className="editor-font-picker">
-        <span>폰트 조합</span>
+        <span>폰트 조합 <small className={styles.fontHint}>· 포스터 전체 글자에 적용돼요</small></span>
         <div className="editor-font-list" role="radiogroup" aria-label="폰트 조합 선택">
           {fontCombinations.map((combination) => {
             const preview = resolveFont(text.fields, combination.id)
@@ -121,7 +123,7 @@ export function renderFinalTextPanel(flow: DesignFlowState, entry: FinalTemplate
                 aria-checked={fontId === combination.id}
                 className={fontId === combination.id ? "selected" : ""}
                 key={combination.id}
-                onClick={() => updateFinalTextStyle(selected.nodeId, { font: combination.id })}
+                onClick={() => applyFinalFont(combination.id)}
               >
                 <strong style={{ fontFamily: preview.family, fontWeight: preview.weight }}>
                   {sample || "가나다라마바사"}
