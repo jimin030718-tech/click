@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { buildImagePrompt, type BuildImagePromptInput } from "./buildImagePrompt"
 import { finishImageAnalysis, selectImageAnalysis, startImageAnalysis } from "./imageAnalysisMood"
 import { getFinalImageComposition } from "../../templates/final/imageCompositionPrompt"
+import { getFinalPosterTemplate } from "../../templates/final/catalog"
 import type { ImageIntegration } from "../../templates/final/parsePosterTemplate"
 
 type Purpose = BuildImagePromptInput["purpose"]
@@ -89,14 +90,16 @@ function parseRequest(value: unknown): ImageGenerationRequest | undefined {
       Object.keys(value).some((key) => !requestFields.has(key))) return
   const input = value as ImageGenerationRequest
   const { purpose, productAssetId, posterReferenceAssetId, analysisResultId, imageSlotIndex, moodId, subjectDetails } = input
-  if (purpose !== "reference-product" && purpose !== "from-description" && purpose !== "background") return
+  if (purpose !== "reference-product" && purpose !== "reference-food" &&
+      purpose !== "from-description" && purpose !== "background") return
+  const isReference = purpose === "reference-product" || purpose === "reference-food"
   if (!isIdentifier(input.templateId) || [productAssetId, posterReferenceAssetId, analysisResultId, moodId]
       .some((id) => id !== undefined && !isIdentifier(id))) return
   if (imageSlotIndex !== undefined && (!Number.isSafeInteger(imageSlotIndex) || imageSlotIndex < 0)) return
   if (productAssetId && productAssetId === posterReferenceAssetId) return
   if ((moodId === "image-analysis") !== Boolean(analysisResultId) ||
       (moodId === "image-analysis" && (!productAssetId || input.paletteIndex !== undefined))) return
-  if ((purpose === "reference-product" || moodId === "image-analysis") !== Boolean(productAssetId)) return
+  if ((isReference || moodId === "image-analysis") !== Boolean(productAssetId)) return
   if (purpose === "background" && (imageSlotIndex !== undefined || subjectDetails !== undefined || input.subjectKind !== undefined)) return
   if (purpose === "from-description" && (typeof input.imageDescription !== "string" || !input.imageDescription.trim())) return
   if (subjectDetails !== undefined && (!subjectDetails || typeof subjectDetails !== "object" ||
@@ -180,8 +183,10 @@ export async function generateImage(
       extraKeyword: input.extraKeyword, subjectKind: input.subjectKind,
       hasPosterReferenceImage: Boolean(posterReference), moodSelection, productPhotoId: productImage?.versionId,
       imageIntegration,
+      // 새 템플릿은 화면이 디자인팀 팔레트로 그리므로, 사진도 같은 팔레트를 씁니다. (요청 값이 아니라 서버가 정함)
+      paletteSource: getFinalPosterTemplate(input.templateId) ? "design-candidate" as const : undefined,
     }
-    prompt = input.purpose === "reference-product"
+    prompt = input.purpose === "reference-product" || input.purpose === "reference-food"
       ? buildImagePrompt({ ...promptInput, purpose: input.purpose, hasReferenceImage: true })
       : buildImagePrompt({ ...promptInput, purpose: input.purpose })
   } catch {
@@ -208,7 +213,7 @@ export async function generateImage(
   try {
     outcome = await services.adapter.generate({
       requestId, purpose: input.purpose, target, prompt,
-      productImage: input.purpose === "reference-product" ? productImage : undefined,
+      productImage: input.purpose === "reference-product" || input.purpose === "reference-food" ? productImage : undefined,
       posterReference,
       ...(composition ? { composition } : {}),
     })

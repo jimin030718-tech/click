@@ -66,6 +66,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   const [aiPhotoNotice, setAiPhotoNotice] = useState("")
   // 오늘 남은 AI 사진 만들기 횟수 (서버가 알려준 마지막 값. 모르면 null)
   const [aiPhotoRemaining, setAiPhotoRemaining] = useState<number | null>(null)
+  // "어떤 가게인가요?" (2단계). 화면 상태에만 두고 DB 에는 저장하지 않아요. 사진 프롬프트를 음식/상품으로 나눌 때 씀
+  const [businessKind, setBusinessKind] = useState<"food" | "product">("food")
   const [skipLogo, setSkipLogo] = useState(false)
   // (C) 고른 사진·로고를 뒤에서 Blob 에 올려 두기 → AI 기능이 uploads.urlOf(사진) 으로 주소를 씀
   const uploads = useImageUploads([
@@ -256,6 +258,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
       imageDescription: describePhoto(index),
       moodId: mood,
       paletteIndex,
+      extraKeyword: extraKeyword.trim() ? extraKeyword.trim().slice(0, 300) : undefined,
+      subjectKind: businessKind,
     })
     if (result.remaining !== undefined) setAiPhotoRemaining(result.remaining)
     if (!result.ok) {
@@ -792,6 +796,8 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     aiPhotoRemaining,
     aiPhotoRunning,
     generateAiPhoto,
+    businessKind,
+    setBusinessKind,
     setUseAiImage,
     skipLogo,
     setSkipLogo,

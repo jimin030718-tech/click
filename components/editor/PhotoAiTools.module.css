@@ -11,7 +11,7 @@
   font-weight: 800;
 }
 
-/* 버튼 두 개를 나란히 (휴대폰 폭에서도 반반) */
+/* 버튼 두 개를 나란히 (휴대폰 폭에서도 반반) — LogoAiTools 도 같이 씀 */
 .buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -61,4 +61,32 @@
   color: #777;
   font-size: 10px;
   line-height: 1.4;
+}
+
+/* 업종 표시 + 바꾸기 (2단계 "어떤 가게인가요?" 와 같은 값) */
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: #555;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.kind button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.kind button:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }

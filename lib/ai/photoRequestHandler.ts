@@ -20,12 +20,16 @@ type PhotoRequestServices = {
   waitForPractice: () => Promise<void>
 }
 
+// 우리가 Blob 에 올리는 폴더: 사진(photos/)·로고(logos/)는 /api/upload, AI 결과(ai/)는 AI 서버가 저장
+const OUR_BLOB_FOLDERS = ["/photos/", "/logos/", "/ai/"]
+
 /** Legacy URL check. Project store and object ownership require C's asset records. */
-function isPublicBlobUrl(value: unknown): value is string {
+export function isPublicBlobUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > MAX_IMAGE_URL_LENGTH || /[\s\\]/.test(value)) return false
   const url = URL.parse(value)
   return Boolean(url && url.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash &&
-    url.hostname.endsWith(".public.blob.vercel-storage.com"))
+    url.hostname.endsWith(".public.blob.vercel-storage.com") &&
+    OUR_BLOB_FOLDERS.some((folder) => url.pathname.startsWith(folder)) && !url.pathname.includes(".."))
 }
 
 export function createPhotoRequestHandler(

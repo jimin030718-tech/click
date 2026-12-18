@@ -10,3 +10,51 @@
   font-size: 8px;
   line-height: 1.45;
 }
+
+/* "어떤 가게인가요?" 두 버튼 (휴대폰에서도 반반) */
+.kind {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 7px;
+}
+
+.kind > span {
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.kind > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.kind button {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid rgba(66, 75, 84, 0.18);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.kind button[aria-checked="true"] {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: white;
+}
+
+/* "01 사진" 맨 위에 놓을 때: 아래 사진 칸과 간격 */
+.kindTop {
+  margin-bottom: 14px;
+}
+
+.kindTop > small {
+  color: rgba(50, 50, 50, 0.56);
+  font-size: 9px;
+  line-height: 1.45;
+}

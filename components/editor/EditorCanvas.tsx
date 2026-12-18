@@ -12,6 +12,7 @@ import {
 } from "react"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import { usePhotoAiBusyIndex } from "@/components/editor/PhotoAiTools"
+import { useLogoAiBusy } from "@/components/editor/LogoAiTools"
 import type { MoveableTextTarget } from "@/components/editor/PosterMoveable"
 import {
   DEFAULT_LOGO_TRANSFORM,
@@ -192,10 +193,12 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
   // 다른 탭(글자·배경·로고)으로 바꾸면 사진 선택 표시는 숨깁니다.
   const photoActive = photoSelected && editorTab === "image"
   // AI 사진 손질 중인 사진 번호 → 그 사진 틀에 반투명 덮개 + 로딩 표시
-  // 사진 손질(배경 지우기·화질 올리기) 중이거나 "AI로 다시 만들기" 중인 칸: 포스터의 그 칸에 "손질 중" 덮개
+  // 사진 보정 중이거나 "AI로 다시 만들기" 중인 칸: 포스터의 그 칸에 "손질 중" 덮개
   const photoToolBusyIndex = usePhotoAiBusyIndex()
   const regeneratingIndex = flow.aiPhotoJobs.findIndex((job) => job === "working")
   const aiBusyIndex = photoToolBusyIndex ?? (regeneratingIndex >= 0 ? regeneratingIndex : null)
+  // 로고 배경 지우는 중: 포스터의 로고 칸(여러 개면 전부)에 "손질 중" 덮개
+  const logoAiBusy = useLogoAiBusy()
   // 최종 템플릿: 로고 탭이면 로고 칸, 아니면 글자칸을 움직입니다.
   const finalLogoMode = Boolean(flow.final) && editorTab === "logo"
   const finalTarget = flow.final
@@ -489,6 +492,7 @@ export function EditorCanvas({ flow }: { flow: DesignFlowState }) {
       }`}
       data-active-photo={photoActive ? activePhotoIndex : undefined}
       data-ai-busy={aiBusyIndex ?? undefined}
+      data-logo-busy={logoAiBusy ? "" : undefined}
       onPointerDown={handlePointerDown}
       onDragStart={handleDragStart}
     >
