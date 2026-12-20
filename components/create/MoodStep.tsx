@@ -22,7 +22,7 @@ export function renderMoodStep(flow: DesignFlowState) {
     setExtraKeyword,
     generating,
     generationStage,
-    aiCredits,
+    willMakeAiPhotos,
     showGenerationConfirm,
     setShowGenerationConfirm,
     selectedMood,
@@ -212,20 +212,23 @@ export function renderMoodStep(flow: DesignFlowState) {
         </div>
 
         <div className="workflow-action-bar">
-          <div>
-            <strong>
-              {aiCredits > 0
-                ? `AI 생성권 · 남은 횟수 ${aiCredits}회`
-                : "생성권을 모두 사용했어요"}
-            </strong>
-          </div>
+          {/* 진짜 AI 를 쓸 때만 알려 줍니다. (사진을 직접 올렸으면 AI 를 쓰지 않아요) */}
+          {willMakeAiPhotos && (
+            <div>
+              <strong>빈 칸은 AI 예시 사진으로 채워요 · 1장당 오늘 횟수 1회</strong>
+            </div>
+          )}
           <button
             type="button"
             className="next-button"
-            disabled={aiCredits === 0}
+            // 안내 문구가 없을 때도 휴대폰에서 버튼이 오른쪽에 있도록
+            style={{ marginLeft: "auto" }}
             onClick={requestAiPosterGeneration}
           >
-            <span>AI 포스터 생성하기</span>
+            {/* 휴대폰 폭에서 "만 / 들기"처럼 단어 중간에서 줄바뀜되지 않게 */}
+            <span style={{ wordBreak: "keep-all" }}>
+              {willMakeAiPhotos ? "AI 사진으로 포스터 만들기" : "포스터 만들기"}
+            </span>
             <span aria-hidden="true">→</span>
           </button>
         </div>
@@ -288,9 +291,10 @@ export function renderMoodStep(flow: DesignFlowState) {
               <div className="dialog-brand" aria-hidden="true">
                 <img src="/assets/click-logo.png" alt="" />
               </div>
-              <h2 id="generation-confirm-title">포스터를 다시 생성할까요?</h2>
+              <h2 id="generation-confirm-title">포스터를 다시 만들까요?</h2>
               <p>
-                생성권 1회가 사용돼요. 지금 편집한 내용은 유지돼요.
+                지금 편집한 내용은 유지돼요.
+                {willMakeAiPhotos && " 빈 사진 칸은 AI 예시 사진을 만들어서 오늘 횟수가 쓰여요."}
               </p>
               <div>
                 <button
@@ -300,7 +304,7 @@ export function renderMoodStep(flow: DesignFlowState) {
                   취소
                 </button>
                 <button type="button" onClick={startAiPosterGeneration}>
-                  생성하기
+                  만들기
                 </button>
               </div>
             </section>

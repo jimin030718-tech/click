@@ -25,8 +25,6 @@ export function renderEditorStep(flow: DesignFlowState) {
     logoPreview,
     setLogoPreview,
     setSkipLogo,
-    aiCredits,
-    setAiCredits,
     editorTab,
     setEditorTab,
     backgroundVariation,
@@ -153,6 +151,9 @@ export function renderEditorStep(flow: DesignFlowState) {
                   <span>배경만 바꾸기</span>
                   <p>글자와 제품 사진은 그대로 유지됩니다.</p>
                 </div>
+                {/* 배경 A·B·C 와 "다른 배경 보기"는 예전 템플릿에서만 포스터가 바뀝니다.
+                    새 템플릿은 배경색을 포스터 안에서 정해서 바뀌지 않으므로 숨기고, 밝기만 둡니다. */}
+                {!final && (
                 <div className="variation-grid">
                   {["a", "b", "c"].map((variation) => (
                     <button
@@ -168,10 +169,11 @@ export function renderEditorStep(flow: DesignFlowState) {
                       }}
                     >
                       <i />
-                      베리에이션 {variation.toUpperCase()}
+                      배경 {variation.toUpperCase()}
                     </button>
                   ))}
                 </div>
+                )}
                 <label className="range-control">
                   <span>
                     <b>배경 밝기</b>
@@ -187,23 +189,20 @@ export function renderEditorStep(flow: DesignFlowState) {
                     }
                   />
                 </label>
+                {!final && (
                 <button
                   type="button"
                   className="regenerate-background"
-                  disabled={aiCredits === 0}
                   onClick={() => {
-                    if (aiCredits === 0) return
                     captureUndoSnapshot()
-                    setAiCredits((credits) => credits - 1)
                     setBackgroundVariation((current) =>
                       current === "a" ? "b" : current === "b" ? "c" : "a",
                     )
                   }}
                 >
-                  {aiCredits > 0
-                    ? `배경만 새로 생성 · 남은 횟수 ${aiCredits}회`
-                    : "생성권을 모두 사용했어요"}
+                  다른 배경 보기
                 </button>
+                )}
               </div>
             )}
 

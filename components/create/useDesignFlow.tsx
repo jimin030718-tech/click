@@ -117,7 +117,6 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   const [extraKeyword, setExtraKeyword] = useState("")
   const [generating, setGenerating] = useState(false)
   const [generationStage, setGenerationStage] = useState(0)
-  const [aiCredits, setAiCredits] = useState(10)
   const [posterGenerationCount, setPosterGenerationCount] = useState(0)
   const [showGenerationConfirm, setShowGenerationConfirm] = useState(false)
   const [editorTab, setEditorTab] = useState<
@@ -317,15 +316,17 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     setAiPhotoNotice(notices.join(" "))
   }
 
+  // 3단계 버튼을 누르면 진짜 AI 예시 사진을 만드는지 ("직접 찍은 사진이 없어요" + 사진이 빈 칸이 있을 때)
+  // 버튼 이름·안내 문구와 실제 동작이 같은 조건을 씁니다.
+  const willMakeAiPhotos = useAiImage && photoPreviews.some((photo) => !photo)
+
   const startAiPosterGeneration = () => {
-    if (aiCredits === 0) return
-    setAiCredits((credits) => credits - 1)
     setPosterGenerationCount((count) => count + 1)
     setGenerationStage(0)
     setGenerating(true)
     setShowGenerationConfirm(false)
     // 사진이 없는 칸이 있고 "직접 찍은 사진이 없어요"를 골랐으면, 기다리는 척 대신 진짜로 사진을 만듭니다.
-    if (useAiImage && photoPreviews.some((photo) => !photo)) {
+    if (willMakeAiPhotos) {
       setAiPhotoRunning(true)
       void runAiPhotoGeneration().finally(() => {
         setAiPhotoRunning(false)
@@ -336,7 +337,6 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
   }
 
   const requestAiPosterGeneration = () => {
-    if (aiCredits === 0) return
     if (posterGenerationCount > 0) {
       setShowGenerationConfirm(true)
       return
@@ -845,8 +845,7 @@ export function useDesignFlow(poster: Poster, onBack: () => void, final?: FinalT
     setGenerating,
     generationStage,
     setGenerationStage,
-    aiCredits,
-    setAiCredits,
+    willMakeAiPhotos,
     posterGenerationCount,
     setPosterGenerationCount,
     showGenerationConfirm,
