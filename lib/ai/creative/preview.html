@@ -1,0 +1,178 @@
+﻿<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLICK · 포스터 실험실</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f6f0;color:#21382f;font:16px/1.55 "Malgun Gothic",sans-serif;margin:auto;max-width:760px;padding:30px 18px;word-break:keep-all;overflow-wrap:anywhere}
+header,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;font-size:13px}
+strong{font:italic 1000 27px Arial;letter-spacing:-2px}
+h1{margin:16vh 0 24px;text-align:center;letter-spacing:-.06em;font-size:clamp(24px,5vw,39px)}
+form{background:white;border:1px solid #deded4;padding:16px;border-radius:22px;box-shadow:0 12px 32px #1930220a}
+textarea,input,button,select{font:inherit;border:0;border-radius:12px;padding:10px;color:inherit}
+textarea{width:100%;resize:vertical;min-height:138px}
+button,select,summary{cursor:pointer;font-weight:bold;font-size:14px}
+button{background:#efefe9;padding:12px 15px}
+button:disabled{opacity:.5}
+button[type=submit]{background:#15543f;color:white;margin-left:auto}
+small{display:block;color:#59645e;margin:14px auto;font-size:13px}
+.row{padding:6px}
+.row span,#change{flex:1;min-width:90px}
+section{position:relative;container-type:inline-size;aspect-ratio:5/7;width:min(100%,480px);margin:20px auto 28px;box-shadow:0 12px 28px #13251d20;overflow:hidden}
+section>*{position:absolute;display:grid;align-content:center;line-height:1.15;letter-spacing:-.035em;font-weight:600;white-space:pre-wrap;object-fit:contain;word-break:normal}
+.title,.price,.accent{font-weight:900}
+details{margin:20px 0}
+pre{background:#fff;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:13px}
+#notice{color:#963e20;font-weight:bold}
+.compact{text-align:center;text-wrap:balance}
+.compact::before{content:"";position:absolute;inset:4%;border:1px solid currentColor;opacity:.65}
+.compact .title{border-bottom:2px solid currentColor}
+.compact div{word-break:keep-all}
+.compact b{display:block;font-size:1.58em;letter-spacing:-.06em;margin-top:.25em}
+</style>
+<header><strong>CLICK</strong>로컬 실험 · 규칙 기반 · AI 미연결</header>
+<main>
+<div id="start">
+<h1>가게에 어떤 소식이 있나요?</h1>
+<form id="create">
+<textarea id="memo" maxlength="5000" aria-label="홍보할 내용" placeholder="예를 들어, 이번 주 금요일에 딸기 타르트가 나와요. 한 조각에 6,000원이에요."></textarea>
+<div id="files"></div>
+<footer>
+<input id="pick" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.txt,.csv">
+<button type="button" id="attach">＋ 자료 첨부</button>
+<button type="submit">포스터 만들기 →</button>
+</footer>
+</form>
+<small>JPG · PNG · WEBP · TXT · CSV (UTF-8) / 사진은 브라우저에서만 표시하며 내용을 판독하지 않아요. 개인정보는 제외해 주세요.</small>
+</div>
+<p id="notice" role="status"></p>
+<div id="result" hidden>
+<div id="pages"></div>
+<form id="revise">
+<footer><input id="change" aria-label="수정 요청" required maxlength="300" placeholder="가격만 8,500원으로 바꿔줘"><button type="submit">수정</button></footer>
+</form>
+<footer style="margin-top:14px">
+<button id="back">입력으로</button><button id="undo">한 단계 전</button><button id="reset">최초 결과 복원</button>
+</footer>
+<details><summary>개발자용 분석 결과</summary><pre id="debug"></pre></details>
+</div>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text})
+let assets=[],serial=0,history=[],base
+$('attach').onclick=()=>$('pick').click()
+function list(){
+  $('files').replaceChildren()
+  for(const a of assets){
+    const row=node('div')
+    row.className='row'
+    if(a.img){
+      a.img.width=42
+      row.append(a.img)
+    }
+    row.append(node('span',a.id+' · '+a.name))
+    if(a.img){
+      const role=node('select')
+      role.setAttribute('aria-label','사진 용도')
+      for(const [v,t] of Object.entries({food:'음식',logo:'로고',reference:'참고용'}))
+        role.add(new Option(t,v))
+      role.value=a.role
+      role.onchange=()=>a.role=role.value
+      row.append(role)
+    }
+    const del=node('button','삭제')
+    del.type='button'
+    del.onclick=()=>{
+      if(a.img)URL.revokeObjectURL(a.img.src)
+      assets=assets.filter(x=>x!==a)
+      list()
+    }
+    row.append(del)
+    $('files').append(row)
+  }
+}
+$('pick').onchange=async e=>{
+  const files=[...e.target.files]
+  e.target.value=''
+  $('notice').textContent=''
+  $('create').inert=true
+  try{
+    for(const file of files){
+      if(assets.length>=8||file.size>8*1024*1024)throw Error('자료는 최대 8개, 파일당 8MB까지 첨부할 수 있어요.')
+      const name=file.name
+      if(/\.(txt|csv)$/i.test(name)){
+        if(file.size>50000)throw Error('문서는 각각 50KB 이하로 줄여 주세요.')
+        const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+        assets.push({name,id:'doc'+(++serial),text})
+      }else if(['image/jpeg','image/png','image/webp'].includes(file.type)){
+        const img=new Image()
+        img.src=URL.createObjectURL(file)
+        try{
+          await img.decode()
+          if(img.naturalWidth*img.naturalHeight>24000000)throw Error('사진을 2400만 화소 이하로 줄여 주세요.')
+        }catch(err){URL.revokeObjectURL(img.src);throw err}
+        assets.push({name,id:'photo'+(++serial),img,ratio:img.naturalWidth/img.naturalHeight,role:'food'})
+      }else throw Error('지원하지 않는 자료예요. JPG, PNG, WEBP, TXT 또는 CSV를 사용해 주세요.')
+    }
+  }catch(err){$('notice').textContent=err.constructor===Error?err.message:'파일 형식과 UTF-8 인코딩을 확인해 주세요.'}
+  finally{list();$('create').inert=false}
+}
+function show(){
+  const {data,edits}=history.at(-1)
+  $('start').hidden=true
+  $('result').hidden=false
+  $('notice').textContent=data.question?.text||data.question?.question||data.question||''
+  $('pages').replaceChildren()
+  const d=data.design
+  for(const page of d?.pages||[]){
+    const sheet=node('section')
+    if(page.length===2 && page[1].y===300 && page[1].h===446)sheet.className="compact"
+    sheet.style.fontFamily=d.font
+    sheet.style.backgroundColor=d.bg
+    sheet.style.color=d.ink
+    for(const b of page){
+      const el=b.role==='photo'?assets.find(a=>a.id===b.id)?.img?.cloneNode():node('div',b.text)
+      if(!el)continue
+      el.className=b.role
+      Object.assign(el.style,{left:b.x/6+'%',top:b.y/8.4+'%',width:b.w/6+'%',height:b.h/8.4+'%',fontSize:b.size/6+'cqw'})
+      if(sheet.className && b.role==="price" && / · 할인가 [0-9,]+원$/.test(b.text)){
+        const [base,final]=b.text.split(" · 할인가 ")
+        el.replaceChildren(node("span",base),node("b",final))
+      }
+      sheet.append(el)
+    }
+    $('pages').append(sheet)
+  }
+  const overflow=[...document.querySelectorAll('section div')].filter(el=>el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1)
+  if(overflow.length)$('notice').textContent+=' 글자 영역을 초과했어요. 문구를 줄여 주세요.'
+  $('debug').textContent=JSON.stringify({edits,renderOverflow:overflow.length,...data},null,2)
+  $('undo').disabled=$('reset').disabled=history.length===1
+  $('change').value=''
+  scrollTo(0,0)
+}
+async function run(edits){
+  document.querySelector('main').inert=true
+  try{
+    const res=await fetch('/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...base,edits})})
+    const data=await res.json()
+    if(!res.ok||data.error){$('notice').textContent=data.error||'입력 내용을 확인해 주세요.';return}
+    history.push({data,edits})
+    show()
+  }catch{$('notice').textContent='로컬 서버와 응답 형식을 확인해 주세요.'}
+  finally{document.querySelector('main').inert=false}
+}
+$('create').onsubmit=e=>{
+  e.preventDefault()
+  history=[]
+  base={asOf:new Date().toISOString(),memo:$('memo').value,docs:assets.filter(a=>!a.img).map(({id,text})=>({id,text})),photos:assets.filter(a=>a.img).map(({id,ratio,role})=>({id,ratio,role}))}
+  run([])
+}
+$('revise').onsubmit=e=>{e.preventDefault();run([...history.at(-1).edits,$('change').value])}
+$('undo').onclick=()=>{history.pop();show()}
+$('reset').onclick=()=>{history.length=1;show()}
+$('back').onclick=()=>{$('start').hidden=false;$('result').hidden=true;$('notice').textContent='';$('memo').focus()}
+</script>
+</html>
