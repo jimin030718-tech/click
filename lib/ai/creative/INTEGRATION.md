@@ -1,5 +1,54 @@
 # CLICK 자유 입력 흐름 통합 계획
 
+## 1bc12db 이후 로컬 통합
+
+저장소 루트에서 `npm.cmd run dev` 후 http://localhost:3000/creative 로 접속한다.
+기존 RootLayout이 AppShell을 제공한다. 아래의 독립 실험 기록과 달리 이 경로에는 빌드 HTML이나 추가 서버가 필요 없다.
+홈과 헤더의 진입점은 유지한다. 이 경로의 서버 함수는 규칙 엔진만 호출하며 유료 모델을 선택할 옵션이 없다.
+메모·TXT와 사진의 비율·역할만 서버에 전송한다. 한 탭의 sessionStorage에 원본 디자인과 최대 19개 변경 상태를 둔다.
+공용 PC에서는 사용 후 작업을 삭제한다. 새 포스터 생성 시 이전 작업이 교체된다.
+새로고침하면 결과와 메모는 복구되지만 새 제작에 쓸 파일 선택은 다시 해야 한다.
+
+예시 메모는 “신메뉴 생딸기라떼 6500원 출시”, 수정은 “가격만 8500원으로 변경”이다.
+분리는 이미 알고 있는 요소를 따로 렌더링하고 600×840 재합성의 채널별 오차가 2 이내인지 확인한다.
+사진 속 피사체 추출 기능은 없다. 독립 스튜디오의 공급자 검사는 별도로 유지한다.
+최종 PNG는 2400×3360 미리보기 캔버스에서 저장한다.
+
+### 편집기 인계 전 협의
+
+- B의 `editorBridge.ts`가 원본 시각 소재와 아래에서 위 순서의 레이어 배열을 만든다.
+  위치와 크기는 용지 비율, 투명도는 0~1이다. 3:4 소재는 5:7 용지에 비율을 유지한 채 중앙 크롭한다.
+  `preserveEdits`는 같은 페이지와 ID의 변경을 반영한다. 페이지 재배치나 ID 변경 시에는 재매핑 정책이 필요하다.
+- A의 `components/editor/EditorStep.tsx`, `EditorCanvas.tsx`, `PosterArtwork.tsx`와 `exportPoster.ts`에서
+  같은 레이어 순서와 크롭, 글꼴 로딩 및 렌더링을 사용하고 최초본을 보존하는 이력을 연결한다.
+- C의 `components/create/CreateScreen.tsx`, `useDesignFlow.tsx`에서 소유권을 확인한 초안으로 4단계에 진입하고
+  템플릿 기본값이 초안을 덮어쓰지 않게 한다. `lib/db/actions.ts`와 서버에서 자산 소유권, 계정별 저장,
+  요청 중복 방지, 비용 예약·정산·환불을 연결한 뒤에만 유료 기능을 연다.
+- 공용 `types/poster.ts`의 버전별 변환과 `app/page.tsx`, `components/layout/AppShell.tsx`의 진입점 변경은 별도 검토한다.
+  디자인팀은 레퍼런스별 사용권·출처·글꼴·판형과 검수 기준을 전달한다. 승인 목록은 현재 비어 있다.
+- PR 제목에는 실제 변경 기능과 대상을 쓰고 본문에는 변경 파일과 동작, 테스트 결과, 미검증 범위 및 복구 방법을 구체적으로 적는다.
+
+### 로컬 실패 진단
+
+독립 스튜디오에서만 `NODE_ENV=development`와 `CLICK_LAYER_DIAGNOSTICS=1`을 모두 지정하면
+검증까지 도달한 디코딩 가능한 PNG를 작업 폴더의 `.cache/creative-failures`에 저장한다.
+사진 등 민감한 내용이 포함될 수 있으므로 개인 개발 환경에서만 사용한다. 외부 공유나 커밋을 하지 않는다.
+회차별 index.html을 직접 열어 원본과 레이어를 비교한다. 크기가 맞을 때만 재합성본이 포함된다.
+missing-pixels는 완전 투명 픽셀 발견, partial-alpha는 기준 밖 반투명, minor-alpha는 제한된 보정 후보를 의미한다.
+레이어 순서와 실제 상품 누락 여부는 사람이 함께 확인한다.
+저장 전 총 100MiB까지 오래된 순으로 정리하며 시작 시와 실행 중 매시간 24시간이 지난 자료를 정리한다.
+서버가 꺼져 있는 동안에는 다음 정리 시점까지 파일이 남는다.
+
+아래 명령은 기존 자료만 검사하며 외부 요청이 없다.
+
+```powershell
+$case = Get-ChildItem .cache/creative-failures -Directory | Sort-Object Name -Descending | Select-Object -First 1
+if ($case) {
+  $images = 'original','background','decoration','product' | ForEach-Object { Join-Path $case.FullName "$_.png" }
+  node --import ./lib/ai/creative/loader.mjs lib/ai/creative/checkSavedLayers.mjs @images
+}
+```
+
 ## 검토 기준과 실행
 
 2026-12-22 fetch 기준 origin/main과 feature/ai-creative-engine은 모두 1ef6ff5다. 기존 5단계 서비스는 유지한다. 승인 전 실험 범위는 lib/ai/creative 안의 로컬 서버로 한정한다.
@@ -58,3 +107,6 @@ node lib/ai/creative/server.mjs
 자동화 320건 통과(실패·건너뜀 0건), TypeScript와 webpack 빌드 통과, 정적 페이지 49개 생성. Chrome 1440px 및 390px에서 모의 입력으로 가격 변경과 복원, PNG 다운로드, 시각 검수·비교 UI까지 재확인했다. 실제 AI 호출은 0회이며 실모델 결과와 상업적 품질은 미검증이다. 사용자 승인과 PR 검토 전 main에 병합하지 않는다.
 
 기존 서비스 코드는 `backup/click-20261222-1ef6ff5`에서 보존한다. [복구 절차](RECOVERY.md)에서 SHA와 복구 검증 범위를 확인한다.
+
+## 후속 전면 소재·레이어 분리 실험
+전면 소재를 생성하고 실제 fal 레이어 분리 API를 선택적으로 쓰는 후속 구현 및 실제 검증 방법은 [LAYERED.md](./LAYERED.md) 참조. 기존 서비스 통합 계획은 그대로 유지한다.
