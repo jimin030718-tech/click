@@ -1,0 +1,11 @@
+{
+  "status": "failed",
+  "provider": "fal-openrouter",
+  "model": "google/gemini-helium",
+  "llmCalls": 1,
+  "imageCalls": 0,
+  "layerCalls": 0,
+  "automaticRetries": 0,
+  "actualFalUSD": 0.0234,
+  "costStatus": "provider-reported"
+}

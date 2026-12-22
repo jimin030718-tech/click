@@ -1,0 +1,31 @@
+{
+  "status": "completed-with-manual-plan-and-local-edit-recovery",
+  "provider": "fal",
+  "helium": {
+    "calls": 1,
+    "costUSD": 0.0234,
+    "status": "provider-reported; plan rejected before image generation"
+  },
+  "nanoBananaPosterGeneration": {
+    "calls": 5,
+    "costUSD": 0.503856669,
+    "status": "provider-reported"
+  },
+  "nanoBananaMaskedEdits": {
+    "calls": 3,
+    "costUSD": 0.26933151,
+    "status": "provider-reported; first result locally recovered from saved response"
+  },
+  "layerCalls": 0,
+  "automaticRetries": 0,
+  "directGoogleCalls": 0,
+  "totalCalls": 9,
+  "actualFalUSD": 0.796588179,
+  "costStatus": "provider-reported",
+  "runIds": {
+    "rejectedHeliumPlan": "phase6-20261222173748835-a4400aa9",
+    "manualPosterBatch": "phase6-20261222174309781-30fea394",
+    "firstEditAttempt": "phase6-edits-20261222174848287-aa667ff1",
+    "remainingEdits": "phase6-edits-20261222175410700-1a0e3815"
+  }
+}

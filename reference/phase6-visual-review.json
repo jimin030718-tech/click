@@ -1,0 +1,117 @@
+{
+  "phase": 6,
+  "sourceCatalog": "CLICK_reference_catalog_213.json",
+  "reviewMethod": "Local gallery visual inspection; no reference image was uploaded to an AI provider.",
+  "catalogPreserved": true,
+  "summary": {
+    "catalogCandidates": 213,
+    "visuallyLoadedAndReviewed": 44,
+    "unavailableAndNotAnalyzed": 4,
+    "commercialReuseApproved": false,
+    "directImageUseApproved": false
+  },
+  "reviewedReferenceIds": [
+    "REF-001", "REF-002", "REF-003", "REF-004", "REF-005", "REF-006", "REF-007", "REF-008", "REF-009", "REF-010",
+    "REF-011", "REF-012", "REF-013", "REF-015", "REF-017", "REF-018", "REF-019", "REF-020",
+    "REF-021", "REF-026", "REF-027", "REF-028", "REF-030",
+    "REF-031", "REF-032", "REF-033", "REF-034", "REF-035", "REF-036", "REF-037", "REF-038", "REF-039", "REF-040",
+    "REF-041", "REF-042", "REF-043", "REF-044", "REF-046", "REF-047", "REF-048", "REF-049", "REF-050", "REF-051", "REF-052"
+  ],
+  "unavailableReferenceIds": [
+    { "id": "REF-014", "title": "Matcha Latte Poster", "reason": "Preview image did not load in the local gallery; not analyzed." },
+    { "id": "REF-016", "title": "Pure Matcha Latte Presentation", "reason": "Preview image did not load in the local gallery; not analyzed." },
+    { "id": "REF-023", "title": "Bold Typography Espresso Poster", "reason": "Preview image did not load in the local gallery; not analyzed." },
+    { "id": "REF-045", "title": "Pascucci Valentine’s Heart Cake", "reason": "Preview image did not load in the local gallery; not analyzed." }
+  ],
+  "observedGroups": [
+    {
+      "categories": ["딸기라떼"],
+      "referenceIds": ["REF-001", "REF-002", "REF-003", "REF-004", "REF-005", "REF-006", "REF-007", "REF-008", "REF-009", "REF-010"],
+      "observations": [
+        "Several drink posters use a single glass as the dominant product silhouette and pair it with a short, large menu title.",
+        "Pink, red, cream, and darker café tones are used in different combinations; the product color can support the palette without requiring a generic beige background.",
+        "The chalk-art example uses a hand-drawn treatment suited to a casual café mood; expressive lettering should not replace readable price information."
+      ]
+    },
+    {
+      "categories": ["말차"],
+      "referenceIds": ["REF-011", "REF-012", "REF-013", "REF-015", "REF-017", "REF-018", "REF-019", "REF-020"],
+      "observations": [
+        "Green product imagery and green/cream fields create a direct product-color relationship.",
+        "Minimal layouts give the drink and short copy room, while darker saturated green can create stronger contrast.",
+        "Small decorative labels should remain subordinate to the drink and primary menu name."
+      ]
+    },
+    {
+      "categories": ["커피"],
+      "referenceIds": ["REF-021", "REF-026", "REF-027", "REF-028", "REF-030"],
+      "observations": [
+        "The visible espresso examples range from compact product-led layouts to vintage display treatments.",
+        "Large serif or display lettering works best when contrast and spacing keep the product and message distinct.",
+        "A retro treatment is a coherent choice when its type and palette share one period-inspired visual language."
+      ]
+    },
+    {
+      "categories": ["베이커리"],
+      "referenceIds": ["REF-031", "REF-032", "REF-033", "REF-034", "REF-035", "REF-036", "REF-037", "REF-038", "REF-039", "REF-040"],
+      "observations": [
+        "Croissant posters often use close product framing and directional light to reveal flaky surface texture.",
+        "Dark fields can separate a warm pastry from its background; pale layouts can work when the pastry itself carries enough contrast.",
+        "Some examples pair serif or hand-drawn display type with a restrained product image; extra labels are not necessary for a clear menu advertisement."
+      ]
+    },
+    {
+      "categories": ["케이크", "비빔밥"],
+      "referenceIds": ["REF-041", "REF-042", "REF-043", "REF-044", "REF-046", "REF-047", "REF-048", "REF-049", "REF-050", "REF-051", "REF-052"],
+      "observations": [
+        "Cake examples use varied seasonal palettes and product arrangements, including close crops and grouped product views.",
+        "Decorative seasonal cues can establish context, but should not compete with the cake or add unverified promotional claims.",
+        "The reviewed food examples show that product texture, lighting, and the negative space around a title can carry the composition without a boxed price."
+      ]
+    }
+  ],
+  "designPrinciples": [
+    {
+      "id": "product-led-composition",
+      "tags": ["beverage", "cafe", "bakery", "dessert", "restaurant", "product", "launch"],
+      "summary": "Let the product's silhouette, scale, and crop drive the layout; position the title where it complements rather than hides the product.",
+      "evidenceReferenceIds": ["REF-001", "REF-004", "REF-009", "REF-031", "REF-035", "REF-041", "REF-051"]
+    },
+    {
+      "id": "palette-from-product-and-brand-mood",
+      "tags": ["beverage", "cafe", "bakery", "dessert", "premium", "seasonal", "brand", "minimal", "retro"],
+      "summary": "Build a small palette from the product and requested brand mood; use contrast deliberately instead of defaulting to beige or primary colors.",
+      "evidenceReferenceIds": ["REF-006", "REF-011", "REF-012", "REF-017", "REF-031", "REF-046", "REF-049"]
+    },
+    {
+      "id": "type-hierarchy-before-decoration",
+      "tags": ["typography", "price", "storefront", "launch", "promotion", "high-contrast", "information-dense", "retro"],
+      "summary": "Make the menu name and price legible at a glance; use one expressive type treatment and keep decorative labels subordinate.",
+      "evidenceReferenceIds": ["REF-001", "REF-005", "REF-009", "REF-021", "REF-035", "REF-051"]
+    },
+    {
+      "id": "food-texture-through-light",
+      "tags": ["bakery", "dessert", "restaurant", "product", "premium", "photography"],
+      "summary": "Use directional light, close framing, and a background with sufficient separation to show the food's visible texture without inventing ingredients.",
+      "evidenceReferenceIds": ["REF-031", "REF-034", "REF-036", "REF-041", "REF-043", "REF-052"]
+    },
+    {
+      "id": "purposeful-seasonal-graphics",
+      "tags": ["seasonal", "event", "limited", "reservation", "promotion", "dessert"],
+      "summary": "Add seasonal graphics only when the brief calls for them, and keep them secondary to the product and confirmed offer details.",
+      "evidenceReferenceIds": ["REF-033", "REF-038", "REF-042", "REF-047", "REF-048", "REF-049"]
+    },
+    {
+      "id": "expressive-lettering-with-readable-price",
+      "tags": ["hand-lettering", "casual", "cafe", "typography", "distinctive"],
+      "summary": "Use hand-drawn or brush-like lettering when it fits the requested shop mood; keep price typography separate and easy to scan.",
+      "evidenceReferenceIds": ["REF-009", "REF-033", "REF-035", "REF-040"]
+    }
+  ],
+  "rights": {
+    "sourceImagesUploaded": false,
+    "sourceImagesReusedAsAssets": false,
+    "commercialReuseStatus": "unverified; do not reuse source images",
+    "analysisUse": "abstract visual principles only"
+  }
+}
