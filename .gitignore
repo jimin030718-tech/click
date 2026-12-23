@@ -19,4 +19,6 @@ logs/
 *.log
 *-debug.log*
 .tmp-*
+# 심미성 실험 결과 (포스터 PNG·기획·경고·usage). 커밋하지 않기
+.tmp-aesthetic/
 .claude-replay.*
