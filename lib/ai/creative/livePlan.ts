@@ -1,7 +1,7 @@
 ﻿import { system } from "./provider"
 import { dates, amount, won } from "./plan"
 import { materialize, designContext } from "./artDirection"
-import { review } from "./design"
+import { review, design } from "./design"
 import { profiles } from "./profiles"
 import { unsupportedClaims } from "./facts.mjs"
 
@@ -169,13 +169,27 @@ export function validShape(value: unknown, s: any): boolean {
 function requirePlan(ok: unknown, reason: string): asserts ok {
   if (!ok) throw Error(reason)
 }
+// CLICK_CHECK_MODE=relaxed only (aesthetic experiment). Prices always stay strict.
+export type CheckWarning = { rule: string, words: string[], detail?: string }
+export type CheckOptions = { relaxed?: boolean }
+const strictFactCategories = ["price", "discount"]
+const softEvidence = /^(?:국내산|유기농|무첨가|인증|무농약)$/
 export function validatePlan(
   p: Plan,
   sources: Map<string, string>,
   files: FileInfo[],
   asOf: string,
   previous?: Plan,
+  options: CheckOptions = {},
 ) {
+  const relaxed = options.relaxed === true
+  const warnings: CheckWarning[] = []
+  // Strict: throw exactly as before. Relaxed: record a warning and keep going.
+  const soft = (ok: unknown, reason: string, warning: CheckWarning) => {
+    if (ok) return
+    if (!relaxed) throw Error(reason)
+    warnings.push(warning)
+  }
   requirePlan(validShape(p, schema), "schema")
   if (p.question) return null
   requirePlan(
@@ -193,24 +207,37 @@ export function validatePlan(
       quote.includes(value) ||
       (!!value.replace(/\D/g, "") &&
         quote.replace(/\D/g, "").includes(value.replace(/\D/g, "")))
-    requirePlan(
+    const grounded =
       claim.value.trim() &&
-        claim.quote.trim() &&
-        source.includes(claim.quote) &&
-        quoteSupportsValue &&
-        !unsupportedClaims(
-          claim.value,
-          new Map([[claim.source, claim.quote]]),
-        ).length,
-      "fact",
-    )
+      claim.quote.trim() &&
+      source.includes(claim.quote) &&
+      quoteSupportsValue &&
+      !unsupportedClaims(
+        claim.value,
+        new Map([[claim.source, claim.quote]]),
+      ).length
+    if (strictFactCategories.includes(claim.category))
+      requirePlan(grounded, "fact")
+    else
+      soft(grounded, "fact", {
+        rule: "fact-ledger",
+        words: [claim.value],
+        detail: claim.category,
+      })
   }
   const claimText = [
     p.concept,
     p.imagePrompt,
     ...p.layers.filter((b) => b.role !== "photo").map((b) => b.text),
   ].join("\n")
-  requirePlan(!unsupportedClaims(claimText, sources).length, "fact")
+  const claims = unsupportedClaims(claimText, sources)
+  if (!relaxed) requirePlan(!claims.length, "fact")
+  else {
+    // Discounts, free offers and rankings are price-adjacent: still blocked.
+    requirePlan(!claims.some((c) => c.startsWith("promotion:")), "fact")
+    if (claims.length)
+      warnings.push({ rule: "unsupported-claim", words: claims })
+  }
   const photos = files.filter(
     (f) => f.role === "food" || (f.role === "auto" && f.id === p.sourcePhoto),
   )
@@ -317,22 +344,29 @@ export function validatePlan(
       "evidence",
     )
     if (b.product)
-      requirePlan(
+      soft(
         [...sources.values()].some((v) => v.includes(b.product)),
         "product",
+        { rule: "product-source", words: [b.product], detail: b.id },
       )
     if (["title", "item"].includes(b.role) && b.product)
-      requirePlan(b.text.includes(b.product), "product")
+      soft(b.text.includes(b.product), "product", {
+        rule: "product-title",
+        words: [b.product],
+        detail: b.id,
+      })
     if (b.role === "price") {
       requirePlan(
-        /^\d{1,3}(,\d{3})*원$/.test(b.text) &&
-          !!b.quote &&
-          !!b.product &&
-          text.some(
-            (t) =>
-              ["item", "title"].includes(t.role) && t.text.includes(b.product),
-          ),
+        /^\d{1,3}(,\d{3})*원$/.test(b.text) && !!b.quote && !!b.product,
         "price",
+      )
+      soft(
+        text.some(
+          (t) =>
+            ["item", "title"].includes(t.role) && t.text.includes(b.product),
+        ),
+        "price",
+        { rule: "price-product-link", words: [b.product], detail: b.id },
       )
       const numbers = (b.quote.match(amount) || []).map(won)
       const rate = b.quote.match(/(\d+)\s*%/)
@@ -367,7 +401,14 @@ export function validatePlan(
       for (const word of b.text.match(
         /\d{4}-\d\d-\d\d|\d+\s*(?:%|개|잔|월|일|시|분|인분)|국내산|유기농|무첨가|인증|한정|효능|무농약|전국|최초|무료/g,
       ) || [])
-        requirePlan(evidence.includes(word.replace(/\s/g, "")), "evidence")
+        if (softEvidence.test(word))
+          soft(evidence.includes(word), "evidence", {
+            rule: "evidence-quality",
+            words: [word],
+            detail: b.id,
+          })
+        else
+          requirePlan(evidence.includes(word.replace(/\s/g, "")), "evidence")
       if (["period", "condition", "store"].includes(b.role))
         requirePlan(b.quote, "evidence")
     }
@@ -422,24 +463,108 @@ export function validatePlan(
     h,
     size,
   }))
-  const plannedPhoto = p.layers.find((b) => b.id === "art")!
+  const planned = () => {
+    const plannedPhoto = p.layers.find((b) => b.id === "art")!
+    requirePlan(
+      plannedPhoto.w >= 120 &&
+        plannedPhoto.h >= 120 &&
+        plannedPhoto.w / plannedPhoto.h >= 0.5 &&
+        plannedPhoto.w / plannedPhoto.h <= 2,
+      "photo",
+    )
+    const page = materialize(designContext(blocks, assets, profiles), {
+      reference: p.reference,
+      positions,
+    })
+    const quality = review(
+      { blocks, photos: assets, goals: [p.goal], memo: "" },
+      [page],
+      p.bg,
+      p.ink,
+    )
+    requirePlan(!quality.errors.length, "layout")
+    return { page, quality }
+  }
+  if (!relaxed) {
+    const { page, quality } = planned()
+    return { pages: [page], quality, font: p.font, ink: p.ink, bg: p.bg }
+  }
+  let layout
+  try {
+    layout = planned()
+  } catch (error) {
+    // Edits must keep their geometry, so only a first draft may be re-laid out.
+    if (previous) throw error
+    layout = repairLayout(p, blocks, assets, error, planned)
+    warnings.push(layout.warning)
+  }
+  return {
+    pages: [layout.page],
+    quality: layout.quality,
+    font: p.font,
+    ink: p.ink,
+    bg: p.bg,
+    warnings,
+  }
+}
+
+type Page = ReturnType<typeof materialize>
+// Relaxed only. 1) Low contrast: swap ink to near-black/white, keep the AI layout.
+// 2) Otherwise: same text and photos, geometry from the existing rule engine.
+function repairLayout(
+  p: Plan,
+  blocks: { id: string, text: string, role: string }[],
+  assets: { id: string, ratio: number, role: string }[],
+  error: unknown,
+  planned: () => { page: Page, quality: ReturnType<typeof review> },
+) {
+  const input = { blocks, photos: assets, goals: [p.goal], memo: "" }
+  const reason = error instanceof Error ? error.message : "layout"
+  const found =
+    reason === "layout"
+      ? review(input, [p.layers], p.bg, p.ink).errors
+      : [reason]
+  const words = [...found]
+  const contrastOk = (ink: string) =>
+    !review({ ...input, blocks: [] }, [[]], p.bg, ink).errors.length
+  if (!contrastOk(p.ink)) {
+    const ink = ["#111111", "#ffffff"].find(contrastOk)
+    requirePlan(ink, "layout")
+    words.push("ink " + p.ink + " -> " + ink)
+    p.ink = ink
+    try {
+      const kept = planned()
+      return {
+        ...kept,
+        warning: { rule: "layout", words, detail: "ink-adjusted" },
+      }
+    } catch {}
+  }
+  const fallback = design(input)
+  const page = fallback.pages[0] as Page
+  const ids = page.map((b) => b.id)
   requirePlan(
-    plannedPhoto.w >= 120 &&
-      plannedPhoto.h >= 120 &&
-      plannedPhoto.w / plannedPhoto.h >= 0.5 &&
-      plannedPhoto.w / plannedPhoto.h <= 2,
-    "photo",
+    fallback.pages.length === 1 &&
+      new Set(ids).size === ids.length &&
+      ids.length === p.layers.length &&
+      p.layers.every((l) => ids.includes(l.id)),
+    "layout",
   )
-  const page = materialize(designContext(blocks, assets, profiles), {
-    reference: p.reference,
-    positions,
-  })
-  const quality = review(
-    { blocks, photos: assets, goals: [p.goal], memo: "" },
-    [page],
-    p.bg,
-    p.ink,
-  )
+  const quality = review(input, [page], p.bg, p.ink)
   requirePlan(!quality.errors.length, "layout")
-  return { pages: [page], quality, font: p.font, ink: p.ink, bg: p.bg }
+  for (const layer of p.layers) {
+    const box = page.find((b) => b.id === layer.id)!
+    Object.assign(layer, {
+      x: box.x,
+      y: box.y,
+      w: box.w,
+      h: box.h,
+      size: box.size,
+    })
+  }
+  return {
+    page,
+    quality,
+    warning: { rule: "layout", words, detail: "rules-engine-layout" },
+  }
 }
