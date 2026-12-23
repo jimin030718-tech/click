@@ -3,7 +3,7 @@ import { dates, amount, won } from "./plan"
 import { materialize, designContext } from "./artDirection"
 import { review, design } from "./design"
 import { profiles } from "./profiles"
-import { unsupportedClaims } from "./facts.mjs"
+import { unsupportedClaims, repairVisual } from "./facts.mjs"
 
 const string = { type: "string" },
   number = { type: "integer" }
@@ -171,7 +171,7 @@ function requirePlan(ok: unknown, reason: string): asserts ok {
 }
 // CLICK_CHECK_MODE=relaxed only (aesthetic experiment). Prices always stay strict.
 export type CheckWarning = { rule: string, words: string[], detail?: string }
-export type CheckOptions = { relaxed?: boolean }
+export type CheckOptions = { relaxed?: boolean; audit?: CheckWarning[] }
 const strictFactCategories = ["price", "discount"]
 const softEvidence = /^(?:국내산|유기농|무첨가|인증|무농약)$/
 export function validatePlan(
@@ -216,6 +216,7 @@ export function validatePlan(
         claim.value,
         new Map([[claim.source, claim.quote]]),
       ).length
+    if (!grounded) options.audit?.push({ rule: "fact-ledger", detail: "facts."+claim.category, words: [claim.value] })
     if (strictFactCategories.includes(claim.category))
       requirePlan(grounded, "fact")
     else
@@ -225,12 +226,23 @@ export function validatePlan(
         detail: claim.category,
       })
   }
-  const claimText = [
-    p.concept,
-    p.imagePrompt,
-    ...p.layers.filter((b) => b.role !== "photo").map((b) => b.text),
-  ].join("\n")
-  const claims = unsupportedClaims(claimText, sources)
+  for (const field of ["concept", "imagePrompt"] as const) {
+    const { clean, removed } = repairVisual(p[field], sources)
+    if (clean && removed.length && !unsupportedClaims(clean, sources).length) {
+      options.audit?.push({ rule: "removed-design-claim", detail: field, words: removed.flatMap(r=>r.reasons) })
+      p[field] = clean
+      warnings.push({ rule: "unsupported-claim", words: removed.flatMap(r => r.reasons), detail: field })
+    }
+  }
+  const claimFields = [
+    ["concept",p.concept], ["imagePrompt",p.imagePrompt],
+    ...p.layers.filter(b=>b.role!=="photo").map(b=>["layers."+b.id,b.text])
+  ]
+  const claims = [...new Set(claimFields.flatMap(([field,text])=>{
+    const words = unsupportedClaims(text,sources)
+    if(words.length) options.audit?.push({rule:"unsupported-claim", detail:field, words})
+    return words
+  }))]
   if (!relaxed) requirePlan(!claims.length, "fact")
   else {
     // Discounts, free offers and rankings are price-adjacent: still blocked.

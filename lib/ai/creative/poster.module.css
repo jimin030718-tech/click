@@ -172,3 +172,8 @@
  .upload img{width:37px;height:42px}
  .hints span{max-width:165px}
 }
+
+.tools9{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.root .tools9 button{background:#f1f4f3;border-radius:10px;padding:10px 13px;font-size:15px}
+.root .tools9 button[aria-pressed=true]{background:var(--accent);color:white}
+.panel input[type=range]{display:block;width:100%;accent-color:var(--accent);margin:10px 0 16px}
