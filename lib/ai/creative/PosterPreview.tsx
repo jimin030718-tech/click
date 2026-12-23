@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react"
 import ObjectCanvas from "./ObjectCanvas"
 import { Icon, PosterCanvas, type Frame, type Rect } from "./PosterCanvas"
+import { PriceReportView } from "./PricePanel"
+import { editCosts } from "./costs"
 import s from "./poster.module.css"
 
 const endpoint = "/api/creative-preview"
@@ -163,6 +165,8 @@ export default function PosterPreview({
     [confirmed, confirm] = useState(false),
     [checked, check] = useState(false),
     [instruction, edit] = useState("")
+  // 가격 객체 재생성이 불가능할 때만 쓰는 영역 수정(경로 B)의 새 가격
+  const [regionPrice, setRegionPrice] = useState("")
   const form = useRef<HTMLFormElement>(null),
     pending = useRef(false),
     dialog = useRef<HTMLDialogElement>(null),
@@ -195,6 +199,7 @@ export default function PosterPreview({
     return () => clearTimeout(id)
   }, [toast])
   function reset(frame?: Frame) {
+    setRegionPrice("")
     setDraft(undefined)
     toggle(false)
     check(false)
@@ -248,6 +253,10 @@ export default function PosterPreview({
       body.set("id", current!.id)
       body.set("rect", JSON.stringify(box))
       body.set("instruction", instruction)
+      if (regionPrice) {
+        body.set("route", "price")
+        body.set("price", regionPrice)
+      }
       if (confirmed) {
         body.set("confirmed", "yes")
         body.set("consent", "yes")
@@ -368,6 +377,13 @@ export default function PosterPreview({
           replay={replay}
           frame={current}
           close={() => editObjects(false)}
+          onRegion={(price, rect) => {
+            editObjects(false)
+            reset(current)
+            setRegionPrice(price)
+            select(rect)
+            edit("가격만 " + price + "으로 바꿔 줘.")
+          }}
         />
       </main>
     )
@@ -666,14 +682,23 @@ export default function PosterPreview({
                   </button>
                 )}
               <p className={s.kicker}>
-                {draft
-                  ? "수정 결과"
-                  : canEdit
-                    ? "부분 수정"
-                    : "포스터 미리보기"}
+                {visible.report
+                  ? "영역 수정 · 독립 객체 아님"
+                  : regionPrice
+                    ? "영역 수정 · 유료 1회"
+                    : draft
+                      ? "수정 결과"
+                      : canEdit
+                        ? "부분 수정"
+                        : "포스터 미리보기"}
               </p>
               <h1 ref={heading} tabIndex={-1}>
-                {draft
+                {/* 휴대폰에서는 위의 작은 제목이 숨겨지므로 편집 유형을 여기에도 적습니다. */}
+                {visible.report
+                  ? "영역 수정 결과"
+                  : regionPrice
+                  ? "영역 수정으로 가격 바꾸기"
+                  : draft
                   ? "마음에 드시나요?"
                   : canEdit
                     ? "어디를 바꿀까요?"
@@ -701,6 +726,7 @@ export default function PosterPreview({
                       선택한 부분만 바꿨어요. 문구와 가격, 상품 주변을 확대해서
                       확인해 주세요.
                     </p>
+                    {draft.report && <PriceReportView report={draft.report} />}
                     <label className={s.agree}>
                       <input
                         type="checkbox"
@@ -746,6 +772,7 @@ export default function PosterPreview({
                         rows={3}
                         maxLength={400}
                         value={instruction}
+                        readOnly={!!regionPrice}
                         onChange={(e) => {
                           edit(e.target.value)
                           confirm(false)
@@ -754,6 +781,22 @@ export default function PosterPreview({
                         placeholder="예) 가격만 8,500원으로 바꿔 주세요."
                       />
                     </label>
+                    {regionPrice && (
+                      <>
+                        <p className={s.help}>
+                          예상 비용 {editCosts.region.label} · 실제 금액은 호출
+                          후 기록됩니다. 가격이 독립 객체로 남지 않고 포스터
+                          이미지에 합쳐집니다.
+                        </p>
+                        <button
+                          type="button"
+                          className={s.secondary}
+                          onClick={() => reset(current)}
+                        >
+                          영역 수정 그만두기
+                        </button>
+                      </>
+                    )}
                     <div className={s.areaInfo}>
                       <b>
                         <Icon name={box ? "check" : "select"} />
@@ -846,8 +889,10 @@ export default function PosterPreview({
                 {visible.validation && (
                   <p>
                     선택 밖 변경{" "}
-                    {visible.validation.changedOutsideMaskPixelCount}픽셀 · 문자
-                    자동 검증 미실시
+                    {visible.validation.changedOutsideMaskPixelCount}픽셀 ·{" "}
+                    {visible.report
+                      ? visible.report.text.message
+                      : "문자 자동 검증 미실시"}
                   </p>
                 )}
               </details>

@@ -4,7 +4,8 @@
 import { useRef, useState } from "react"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
-import type { Frame } from "./PosterCanvas"
+import type { Frame, Rect } from "./PosterCanvas"
+import PricePanel, { PriceReportView, type PriceReport } from "./PricePanel"
 import type { Layer } from "./editorBridge"
 import s from "./poster.module.css"
 
@@ -94,10 +95,12 @@ export default function ObjectCanvas({
   frame,
   close,
   replay,
+  onRegion,
 }: {
   frame: Frame
   close: () => void
   replay: boolean
+  onRegion: (price: string, rect: Rect) => void
 }) {
   const [parts, set] = useState<Part[]>([]),
     [selected, select] = useState("product")
@@ -109,7 +112,12 @@ export default function ObjectCanvas({
   const [notice, info] = useState("")
   const [instruction, write] = useState(""),
     [candidate, preview] = useState("")
+  const [report, setReport] = useState<PriceReport>(),
+    [showBefore, peek] = useState(false),
+    [checked, check] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  // 저장되는 scene이 어느 시점의 화면인지 구분하는 작업 버전
+  const version = useRef(0)
   function choose(id: string) {
     if (
       id !==
@@ -127,6 +135,7 @@ export default function ObjectCanvas({
   )
   const locked = busy || !!candidate || compare
   function remember() {
+    version.current++
     stack((list) => [...list.slice(-29), parts])
   }
   function commit(next: Part[]) {
@@ -142,6 +151,12 @@ export default function ObjectCanvas({
           : p,
       ),
     )
+  }
+  function settle() {
+    preview("")
+    setReport(undefined)
+    peek(false)
+    check(false)
   }
   async function run() {
     if ((!consent && !replay) || locked) return
@@ -177,7 +192,8 @@ export default function ObjectCanvas({
   const display = parts.map((p) =>
     p ===
       active &&
-    candidate
+    candidate &&
+    !showBefore
       ? { ...p, src: candidate }
       : p,
   )
@@ -291,6 +307,7 @@ export default function ObjectCanvas({
           <button
             disabled={!undo.length || locked}
             onClick={() => {
+              version.current++
               set(undo.at(-1)!)
               stack(undo.slice(0, -1))
             }}
@@ -413,21 +430,84 @@ export default function ObjectCanvas({
               <p className={s.help}>
                 문구와 가격, 경계와 잔상을 직접 대조하세요.
               </p>
+              {report && <PriceReportView report={report} />}
+              <button
+                className={s.secondary}
+                aria-pressed={showBefore}
+                disabled={compare}
+                onClick={() => peek(!showBefore)}
+              >
+                {showBefore ? "수정 후 보기" : "수정 전 보기"}
+              </button>
+              {report && (
+                <label className={s.agree}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => check(e.target.checked)}
+                  />
+                  새 가격이 {report.price}인지 눈으로 확인했습니다.
+                </label>
+              )}
               <button
                 className={s.primary}
-                disabled={compare}
+                disabled={compare || showBefore || (!!report && !checked)}
                 onClick={() => {
                   patch({ src: candidate })
-                  preview("")
+                  settle()
                   write("")
                 }}
               >
                 확인하고 적용
               </button>
-              <button disabled={compare} onClick={() => preview("")}>
+              <button disabled={compare} onClick={settle}>
                 취소
               </button>
             </>
+          ) : active?.id === "price" ? (
+            active.visible && (
+              <PricePanel
+                locked={locked}
+                replay={replay}
+                send={(action, fields) =>
+                  request(frame, action, {
+                    ...fields,
+                    ...(replay ? { mode: "review", consent: "" } : {}),
+                  })
+                }
+                scene={() =>
+                  JSON.stringify({
+                    version: version.current,
+                    parts: parts.map(
+                      ({ id, dx, dy, size, angle, opacity, visible }) => ({
+                        id,
+                        dx,
+                        dy,
+                        size,
+                        angle,
+                        opacity,
+                        visible,
+                      }),
+                    ),
+                  })
+                }
+                onBusy={wait}
+                onError={fail}
+                onResult={(image, result) => {
+                  preview(image)
+                  setReport(result)
+                }}
+                onRegion={(price, rect) => {
+                  if (
+                    !undo.length ||
+                    window.confirm(
+                      "영역 수정은 원본 포스터에서 진행합니다. 지금까지의 객체 편집은 사라집니다. 이동할까요?",
+                    )
+                  )
+                    onRegion(price, rect)
+                }}
+              />
+            )
           ) : (
             (!parts.length ||
               (!replay &&
