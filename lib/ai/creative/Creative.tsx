@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
+import PosterPreview from "./PosterPreview"
 import { mockPlan } from "./mockAction"
 import type { create } from "./engine"
 import {
@@ -52,6 +53,19 @@ async function attach(file: File, id: string, role: string) {
   }
 }
 export default function Creative() {
+  const [poster, setPoster] = useState(true)
+  if (process.env.NODE_ENV !== "development") return <LayerCreative />
+  return <>
+    <div hidden={!poster}><PosterPreview openLayers={() => setPoster(false)} /></div>
+    {!poster && <>
+      <div className="mx-auto max-w-5xl px-5 pt-6">
+        <button className={button} onClick={() => setPoster(true)}>← 광고 포스터로 돌아가기</button>
+      </div>
+      <LayerCreative />
+    </>}
+  </>
+}
+function LayerCreative() {
   const [project, setProject] = useState<Project>()
   const [memo, setMemo] = useState("")
   const [edit, setEdit] = useState("")

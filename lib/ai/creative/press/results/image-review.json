@@ -1,0 +1,33 @@
+{
+  "reviewedCount": 5,
+  "method": "Direct visual inspection of generated poster PNGs; not OCR-verified.",
+  "syntheticProductPhoto": true,
+  "items": [
+    {
+      "id": "cafe-strawberry-latte",
+      "status": "hold",
+      "issue": "Visible ice-like pieces, fruit pulp, and a foamy/milky appearance were not confirmed in the brief."
+    },
+    {
+      "id": "korean-kimchi-stew",
+      "status": "review",
+      "issue": "The exact synthetic stew appearance should be checked against the real recipe before service use."
+    },
+    {
+      "id": "bakery-strawberry-cake",
+      "status": "hold",
+      "issue": "Cream-like frosting is visible but was not confirmed."
+    },
+    {
+      "id": "restaurant-cheeseburger",
+      "status": "concept-pass",
+      "issue": "Title and price appear correct; visible bun, beef, cheese, lettuce, and tomato match the supplied details."
+    },
+    {
+      "id": "pub-haemul-pajeon",
+      "status": "hold",
+      "issue": "Title visibly inserts a space between the dish words, unlike the exact supplied string; shrimp, squid, and garnish were not individually confirmed."
+    }
+  ],
+  "editComparisonImage": "phase6-edit-comparison.png"
+}

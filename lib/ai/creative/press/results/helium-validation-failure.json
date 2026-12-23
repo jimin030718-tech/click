@@ -1,0 +1,5 @@
+{
+  "status": "failed",
+  "completed": [],
+  "failure": "Helium 기획 검증 실패: cafe-strawberry-latte에 확인되지 않은 상품 표현이 있습니다: ingredients:milk, ingredients:condensation bakery-strawberry-cake에 확인되지 않은 상품 표현이 있습니다: season:seasonal, ingredients:cream restaurant-cheeseburger에 확인되지 않은 상품 표현이 있습니다: ingredients:cream, origin-or-quality:signature"
+}

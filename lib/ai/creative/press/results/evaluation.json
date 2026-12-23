@@ -1,0 +1,128 @@
+{
+  "reviewMethod": "Direct visual inspection of all five final 1500x2100 poster PNGs; not OCR-verified.",
+  "planOrigin": "Developer-authored manual directions after one Helium plan failed factual validation; not an automated art-direction success.",
+  "referenceUse": "Up to three abstract principles selected per brief and included in the prompt; external reference images were not uploaded or reused.",
+  "weights": {
+    "aestheticCompleteness": 0.25,
+    "typography": 0.2,
+    "productTypographyHarmony": 0.15,
+    "productAppeal": 0.15,
+    "compositionOriginality": 0.1,
+    "advertisingClarity": 0.1,
+    "conceptConsistency": 0.05
+  },
+  "posters": [
+    {
+      "id": "cafe-strawberry-latte",
+      "scores": {
+        "aestheticCompleteness": 8.5,
+        "typography": 8.5,
+        "productTypographyHarmony": 8,
+        "productAppeal": 8.5,
+        "compositionOriginality": 8.5,
+        "advertisingClarity": 8.8,
+        "conceptConsistency": 8.8
+      },
+      "checks": {
+        "menuAndPrice": "Visual title appears to match the supplied Korean copy; price appears as 6500 KRW. No OCR used.",
+        "visibleUnconfirmedDetails": [
+          "ice-like pieces",
+          "fruit pulp",
+          "foamy or milky liquid appearance"
+        ],
+        "productionReadiness": "hold-for-product-fact-confirmation"
+      },
+      "note": "More distinctive and energetic than the Phase 5 premium layout; strong brush lettering and asymmetric glass placement. The generated drink appearance includes unconfirmed details.",
+      "weightedScore": 8.47,
+      "origin": "developer-authored manual art direction; Nano Banana 3 image generation; synthetic product test"
+    },
+    {
+      "id": "korean-kimchi-stew",
+      "scores": {
+        "aestheticCompleteness": 8.6,
+        "typography": 8.5,
+        "productTypographyHarmony": 8,
+        "productAppeal": 9,
+        "compositionOriginality": 8.7,
+        "advertisingClarity": 9,
+        "conceptConsistency": 8.8
+      },
+      "checks": {
+        "menuAndPrice": "Visual title appears to match the supplied Korean copy; price appears as 9000 KRW. No OCR used.",
+        "visibleUnconfirmedDetails": [
+          "synthetic stew composition requires comparison against the real recipe"
+        ],
+        "productionReadiness": "hold-for-product-photo-and-recipe-review"
+      },
+      "note": "Strong brush headline, high contrast, close crop, and clear price. Composition is more atmospheric than a generic centered stack.",
+      "weightedScore": 8.61,
+      "origin": "developer-authored manual art direction; Nano Banana 3 image generation; synthetic product test"
+    },
+    {
+      "id": "bakery-strawberry-cake",
+      "scores": {
+        "aestheticCompleteness": 8.5,
+        "typography": 9,
+        "productTypographyHarmony": 8.5,
+        "productAppeal": 9,
+        "compositionOriginality": 8.8,
+        "advertisingClarity": 9,
+        "conceptConsistency": 9
+      },
+      "checks": {
+        "menuAndPrice": "Visual title appears to match the supplied Korean copy; price appears as 7800 KRW. No OCR used.",
+        "visibleUnconfirmedDetails": [
+          "cream-like frosting and topping"
+        ],
+        "productionReadiness": "hold-for-product-fact-confirmation"
+      },
+      "note": "Strong sculptural color fields and vertical Hangul hierarchy; strawberry forms attract attention. Cream-like topping was not in the supplied facts.",
+      "weightedScore": 8.78,
+      "origin": "developer-authored manual art direction; Nano Banana 3 image generation; synthetic product test"
+    },
+    {
+      "id": "restaurant-cheeseburger",
+      "scores": {
+        "aestheticCompleteness": 9.2,
+        "typography": 9,
+        "productTypographyHarmony": 9.2,
+        "productAppeal": 9.5,
+        "compositionOriginality": 8.8,
+        "advertisingClarity": 9.5,
+        "conceptConsistency": 9.3
+      },
+      "checks": {
+        "menuAndPrice": "Visual title appears to match the supplied Korean copy; price appears as 9800 KRW. No OCR used.",
+        "visibleUnconfirmedDetails": [],
+        "productionReadiness": "concept-pass-subject-to-real-product-verification"
+      },
+      "note": "Best of the five: large appetizing crop, high-contrast Hangul and price, and visual ingredients align with the supplied sesame bun, beef patty, cheese, lettuce, and tomato.",
+      "weightedScore": 9.2,
+      "origin": "developer-authored manual art direction; Nano Banana 3 image generation; synthetic product test"
+    },
+    {
+      "id": "pub-haemul-pajeon",
+      "scores": {
+        "aestheticCompleteness": 8.9,
+        "typography": 9.1,
+        "productTypographyHarmony": 8.8,
+        "productAppeal": 9.1,
+        "compositionOriginality": 8.8,
+        "advertisingClarity": 8,
+        "conceptConsistency": 9.1
+      },
+      "checks": {
+        "menuAndPrice": "Price appears as 15000 KRW. The title visibly inserts a space between the dish words; this differs from the exact supplied string. No OCR used.",
+        "visibleUnconfirmedDetails": [
+          "shrimp and squid are visible but were not specified",
+          "specific green garnish not confirmed"
+        ],
+        "productionReadiness": "hold-for-copy-and-ingredient-review"
+      },
+      "note": "Excellent warm food photography, hand lettering, and asymmetric composition. Exact copy spacing and seafood specifics need correction or confirmation.",
+      "weightedScore": 8.87,
+      "origin": "developer-authored manual art direction; Nano Banana 3 image generation; synthetic product test"
+    }
+  ],
+  "comparisonImage": "phase6-comparison.png"
+}

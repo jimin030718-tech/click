@@ -1,0 +1,118 @@
+[
+  {
+    "id": "cafe-strawberry-latte",
+    "businessType": "cafe",
+    "product": "딸기라떼",
+    "price": "6,500원",
+    "purpose": "카페 신메뉴 출시 광고",
+    "displayCopy": [
+      "딸기라떼",
+      "6,500원"
+    ],
+    "confirmedDetails": [],
+    "directionGoal": "Create a distinctive local cafe launch campaign without a fixed layout or decorative template.",
+    "audienceHypothesis": "카페에서 새 음료를 찾는 인근 고객이라는 디자인 가설",
+    "storeMood": "매장 브랜드 분위기 정보 없음; 제품과 목적에 맞춰 제안",
+    "displayLocation": "매장 입구 포스터",
+    "requiredInfo": [
+      "딸기라떼",
+      "6,500원"
+    ],
+    "synthetic": true,
+    "productPhotoProvided": false
+  },
+  {
+    "id": "korean-kimchi-stew",
+    "businessType": "restaurant",
+    "product": "김치찌개",
+    "price": "9,000원",
+    "purpose": "한식당 점심 대표 메뉴 광고",
+    "displayCopy": [
+      "김치찌개",
+      "9,000원"
+    ],
+    "confirmedDetails": [],
+    "directionGoal": "Make a readable entrance poster for a Korean lunch menu; choose the composition from the dish and avoid adding unconfirmed ingredients.",
+    "audienceHypothesis": "점심 식사를 찾는 주변 고객이라는 디자인 가설",
+    "storeMood": "매장 분위기 정보 없음; 음식과 목적에 맞춰 제안",
+    "displayLocation": "매장 입구와 거리에서 읽는 포스터",
+    "requiredInfo": [
+      "김치찌개",
+      "9,000원"
+    ],
+    "synthetic": true,
+    "productPhotoProvided": false
+  },
+  {
+    "id": "bakery-strawberry-cake",
+    "businessType": "bakery",
+    "product": "딸기 케이크",
+    "price": "7,800원",
+    "purpose": "베이커리 시즌 메뉴 광고",
+    "displayCopy": [
+      "딸기 케이크",
+      "7,800원"
+    ],
+    "confirmedDetails": [],
+    "directionGoal": "Create a seasonal bakery campaign with a distinctive product presentation and no invented reservation or discount details.",
+    "audienceHypothesis": "계절 디저트를 찾는 고객이라는 디자인 가설",
+    "storeMood": "매장 브랜드 분위기 정보 없음; 계절 메뉴 목적에 맞춰 제안",
+    "displayLocation": "매장 진열대 주변",
+    "requiredInfo": [
+      "딸기 케이크",
+      "7,800원"
+    ],
+    "synthetic": true,
+    "productPhotoProvided": false
+  },
+  {
+    "id": "restaurant-cheeseburger",
+    "businessType": "restaurant",
+    "product": "소고기 치즈버거",
+    "price": "9,800원",
+    "purpose": "버거 전문점 대표 메뉴 광고",
+    "displayCopy": [
+      "소고기 치즈버거",
+      "9,800원"
+    ],
+    "confirmedDetails": [
+      "소고기 패티",
+      "치즈",
+      "양상추",
+      "토마토",
+      "참깨 번"
+    ],
+    "directionGoal": "Create a bold but legible main-menu campaign; let the burger silhouette lead without defaulting to a centered stack.",
+    "audienceHypothesis": "든든한 한 끼 메뉴를 찾는 고객이라는 디자인 가설",
+    "storeMood": "매장 브랜드 분위기 정보 없음; 대표 메뉴 목적에 맞춰 제안",
+    "displayLocation": "매장 입구 포스터",
+    "requiredInfo": [
+      "소고기 치즈버거",
+      "9,800원"
+    ],
+    "synthetic": true,
+    "productPhotoProvided": false
+  },
+  {
+    "id": "pub-haemul-pajeon",
+    "businessType": "restaurant",
+    "product": "해물파전",
+    "price": "15,000원",
+    "purpose": "주점 저녁 메뉴 광고",
+    "displayCopy": [
+      "해물파전",
+      "15,000원"
+    ],
+    "confirmedDetails": [],
+    "directionGoal": "Create an evening pub menu poster with an inviting mood, strong food readability, and no unconfirmed ingredients or drinks.",
+    "audienceHypothesis": "저녁에 식사와 안주를 찾는 고객이라는 디자인 가설",
+    "storeMood": "매장 브랜드 분위기 정보 없음; 저녁 메뉴 목적에 맞춰 제안",
+    "displayLocation": "매장 입구와 외부 메뉴판",
+    "requiredInfo": [
+      "해물파전",
+      "15,000원"
+    ],
+    "synthetic": true,
+    "productPhotoProvided": false
+  }
+]

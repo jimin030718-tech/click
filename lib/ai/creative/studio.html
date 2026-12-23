@@ -1,4 +1,4 @@
-﻿<style>
+<style>
 #studio {min-height:70vh;word-break:keep-all}
 #studio [hidden]{display:none}
 #studio .question-panel{margin:36px auto 16px;max-width:760px;min-height:0;text-align:left;padding:24px}
@@ -39,6 +39,10 @@
 }
 </style>
 <main id="studio">
+<section hidden id="failure" style="max-width:680px;margin:16px auto;padding:16px;background:#fff2ec;color:#792e19;border-radius:14px;overflow-wrap:anywhere">
+<div role="alert" id="detail" style="white-space:pre-line"></div>
+<button type="button" class="subtle" id="copyError">오류 정보 복사</button>
+</section>
 <section id="start" class="hero">
 <h1>어떤 소식을 알리고 싶으세요?</h1>
 <p class="hero-copy">메모와 사진을 보내주시면 딸깍, 포스터로 만들어 드려요.</p>
