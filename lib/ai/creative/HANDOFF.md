@@ -40,7 +40,7 @@ http://127.0.0.1:3199/creative 에서 화면과 입력 흐름만 확인한다. �
 - 승인 슬롯과 중복 방지는 현재 로컬 작업 폴더의 lock 파일로 관리한다. 분산·계정 단위의 원자적 사용량 관리가 아니며 서버 여러 대, 파일 삭제, 장기 보관을 견디는 과금 장부가 아니다. 저장된 요청·공급자 응답·이미지·사용량에는 민감한 내용이 포함될 수 있으므로 외부 공유하거나 Git에 추가하지 않는다.
 - 2026-12-23 재검증: 전체 Node 자동화 테스트 457/457 통과(실패·취소·건너뜀 0), TypeScript `--noEmit` 통과, `npm.cmd run build` 통과(Next.js가 정적 페이지 51개 생성), `git diff --check` 통과. 이번 검증 중 유료 AI 요청은 0회다. 공용 UI 전체, 로그인, 운영 DB, 실상품 사진, 라이브 공급자 동작은 실사용 검증하지 않았다.
 - Phase 8~9 브라우저 시연 결과는 당시 Chrome 로컬 캡처다. 외부 호스트를 막은 환경에서 원격 웹폰트 적용은 검증되지 않았다. 실제 AI 가격 객체 수정, OCR, 고스트 픽셀과 상업용 품질은 미검증이다.
-- 배포 경계: `app/api/creative-preview/route.ts`는 `NODE_ENV !== "development"` 또는 `VERCEL`일 때 404를 반환한다. PR #24 생성 시 Vercel 자동 Preview가 Ready로 완료됐고 해당 Preview API의 GET은 404를 반환했다. 이는 Preview 배포이며 운영 배포나 merge는 하지 않았다. Preview 페이지 접근 보호는 확인하지 못했으므로 배포 담당자가 검토해야 한다.
+- 배포 경계: `app/api/creative-preview/route.ts`는 `NODE_ENV !== "development"` 또는 `VERCEL`일 때 404를 반환한다. PR #24의 Vercel 자동 Preview는 Ready이며, 익명 GET으로 `/creative` 화면이 열리고 Preview API GET은 404임을 확인했다. 기존 `/api/ai/*`는 세션·사용량 확인을, `/api/upload`는 세션 확인을 요구한다(호출은 하지 않음). Preview의 접근 보호와 환경 변수 설정은 확인하지 못했으므로 배포 담당자가 외부 공개 여부와 비운영 키·DB 사용을 확인해야 한다. Preview만 자동 생성됐고 운영 배포나 merge는 하지 않았다.
 
 ## 다음 작업 제안
 
