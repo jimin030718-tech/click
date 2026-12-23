@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import ObjectCanvas from "./ObjectCanvas"
 import { Icon, PosterCanvas, type Frame, type Rect } from "./PosterCanvas"
 import s from "./poster.module.css"
 
@@ -40,6 +41,8 @@ const progress: Record<string, string> = {
   "편집 검증": "수정 결과를 확인하고 있어요",
 }
 function message(error: string) {
+  if (error.includes("직접 지정") || error.includes("표시할 정확한"))
+    return "메뉴명과 가격, 행사 조건을 표시 문구에 한 줄씩 적어 주세요."
   if (error.includes("저장된 수정"))
     return "체험에서는 예시 문구와 영역만 수정할 수 있어요. ‘예시 복원’을 눌러 설정을 복원해 주세요."
   if (error.includes("만료"))
@@ -141,6 +144,9 @@ export default function PosterPreview({
 }: {
   openLayers: () => void
 }) {
+  const [replay, setReplay] = useState(false)
+  const [objects, enableObjects] = useState(false),
+    [editing, editObjects] = useState(false)
   const [live, mode] = useState<boolean>(),
     [available, samples] = useState<string[]>([]),
     [memo, write] = useState(""),
@@ -164,7 +170,7 @@ export default function PosterPreview({
   const current = history.at(-1),
     visible = compare ? (draft ? current : history[0]) : draft || current
   const index = available.indexOf(sample)
-  const canEdit = !!(current && (live || current.rect))
+  const canEdit = !!(current && !replay && (live || current.rect))
   useEffect(() => {
     fetch(endpoint)
       .then((r) => {
@@ -173,6 +179,8 @@ export default function PosterPreview({
       })
       .then((r) => {
         mode(r.live)
+        setReplay(!!r.replay)
+        enableObjects(!!r.objects)
         const list: string[] = r.available.filter((k: string) =>
           Object.prototype.hasOwnProperty.call(examples, k),
         )
@@ -234,7 +242,7 @@ export default function PosterPreview({
     const body =
       action === "generate" ? new FormData(form.current!) : new FormData()
     body.set("action", action)
-    body.set("mode", live ? "live" : "mock")
+    body.set("mode", replay ? "review" : live ? "live" : "mock")
     if (action === "edit") {
       body.set("memo", "부분 수정")
       body.set("id", current!.id)
@@ -353,6 +361,16 @@ export default function PosterPreview({
       )}
     </>
   )
+  if (editing && current)
+    return (
+      <main lang="ko" className={s.root}>
+        <ObjectCanvas
+          replay={replay}
+          frame={current}
+          close={() => editObjects(false)}
+        />
+      </main>
+    )
   const waiting = busy !== "" || live === undefined
   return (
     <main lang="ko" className={s.root}>
@@ -366,7 +384,13 @@ export default function PosterPreview({
             }}
           >
             <fieldset disabled={!!busy}>
-              <p className={s.kicker}>광고 포스터 만들기</p>
+              <p className={s.kicker}>
+                {replay
+                  ? "저장 결과 검토 · 호출 없음"
+                  : live
+                    ? "라이브 · 유료 AI 제작"
+                    : "무료 체험 · 저장 사례"}
+              </p>
               <h1>
                 오늘은 어떤 메뉴를
                 <br />
@@ -415,27 +439,31 @@ export default function PosterPreview({
               </div>
               {live && (
                 <>
-                  <label className={s.label}>
-                    포스터에 넣을 정확한 문구
-                    <textarea
-                      name="copy"
-                      maxLength={400}
-                      rows={2}
-                      className={s.text}
-                      placeholder="메뉴명, 가격, 조건을 한 줄씩 적어 주세요."
-                      required
-                    />
-                  </label>
-                  <label className={s.agree}>
-                    <input
-                      type="checkbox"
-                      required
-                      name="consent"
-                      value="yes"
-                    />
-                    자료 사용 권한이 있으며 외부 전송, 로컬 기록 저장과 유료
-                    기획·생성 각 1회에 동의합니다.
-                  </label>
+                  <details className={s.fine}>
+                    <summary>표시 문구 직접 지정 (선택)</summary>
+                    <label className={s.label}>
+                      포스터에 넣을 문구
+                      <textarea
+                        name="copy"
+                        maxLength={400}
+                        rows={2}
+                        className={s.text}
+                        placeholder="메뉴명, 가격, 조건을 한 줄씩 적어 주세요."
+                      />
+                    </label>
+                  </details>
+                  {!replay && (
+                    <label className={s.agree}>
+                      <input
+                        type="checkbox"
+                        required
+                        name="consent"
+                        value="yes"
+                      />
+                      자료 사용 권한이 있으며 외부 전송, 로컬 기록 저장과 유료
+                      기획·생성 각 1회에 동의합니다.
+                    </label>
+                  )}
                 </>
               )}
               <button
@@ -445,7 +473,9 @@ export default function PosterPreview({
                 {busy
                   ? "처리 중"
                   : live
-                    ? "포스터 만들기"
+                    ? replay
+                      ? "저장한 포스터 열기"
+                      : "포스터 만들기"
                     : "포스터 만들기 체험"}
                 <Icon name="arrow" />
               </button>
@@ -461,7 +491,9 @@ export default function PosterPreview({
               {!current && feedback}
               <details className={s.dev}>
                 <summary>개발자 설정</summary>
-                {live ? (
+                {replay ? (
+                  <p>저장 시 사용한 문장과 첨부를 그대로 입력하세요.</p>
+                ) : live ? (
                   <>
                     <p>fal Helium · Nano Banana 3</p>
                     <label>
@@ -621,6 +653,18 @@ export default function PosterPreview({
               canSelect={canEdit}
             />
             <section className={s.panel}>
+              {objects &&
+                !busy &&
+                !draft &&
+                !compare &&
+                history.length === 1 && (
+                  <button
+                    className={s.secondary}
+                    onClick={() => editObjects(true)}
+                  >
+                    {replay ? "저장한 객체 열기" : "객체 분리"}
+                  </button>
+                )}
               <p className={s.kicker}>
                 {draft
                   ? "수정 결과"
@@ -633,7 +677,7 @@ export default function PosterPreview({
                   ? "마음에 드시나요?"
                   : canEdit
                     ? "어디를 바꿀까요?"
-                    : "포스터가 준비됐어요"}
+                    : "문구와 상품을 확인해 주세요"}
               </h1>
               {(draft || history.length > 1) && (
                 <button
@@ -785,9 +829,11 @@ export default function PosterPreview({
                   </form>
                 ) : (
                   <p className={s.help}>
-                    {history.length > 1
-                      ? "적용된 결과를 저장하거나 이전 포스터로 되돌릴 수 있어요."
-                      : "미리보기 전용 예시입니다. 부분 수정은 파스타와 수정 체험 예시에서 이용할 수 있어요."}
+                    {replay
+                      ? "검토 모드에서 유료 수정은 꺼져 있습니다."
+                      : history.length > 1
+                        ? "적용된 결과를 저장하거나 이전 포스터로 되돌릴 수 있어요."
+                        : "미리보기 전용 예시입니다. 부분 수정은 파스타와 수정 체험 예시에서 이용할 수 있어요."}
                   </p>
                 )}
               </fieldset>
