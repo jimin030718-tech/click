@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import ObjectCanvas from "./ObjectCanvas"
 import { Icon, PosterCanvas, type Frame, type Rect } from "./PosterCanvas"
-import { PriceReportView } from "./PricePanel"
+import { TextReportView } from "./TextPanel"
 import { editCosts } from "./costs"
 import s from "./poster.module.css"
 
@@ -726,7 +726,7 @@ export default function PosterPreview({
                       선택한 부분만 바꿨어요. 문구와 가격, 상품 주변을 확대해서
                       확인해 주세요.
                     </p>
-                    {draft.report && <PriceReportView report={draft.report} />}
+                    {draft.report && <TextReportView report={draft.report} />}
                     <label className={s.agree}>
                       <input
                         type="checkbox"

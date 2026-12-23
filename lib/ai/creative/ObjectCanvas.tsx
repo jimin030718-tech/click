@@ -5,7 +5,7 @@ import { useRef, useState } from "react"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { Frame, Rect } from "./PosterCanvas"
-import PricePanel, { PriceReportView, type PriceReport } from "./PricePanel"
+import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPanel"
 import type { Layer } from "./editorBridge"
 import s from "./poster.module.css"
 
@@ -16,7 +16,13 @@ type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & 
   size: number
   dx: number
   dy: number
+  // 적용한 글자 수정의 서버 번호
+  edit?: string
 }
+type Reveal = Record<
+  string,
+  { name: string; verdict: "clear" | "suspected" | "unknown"; image?: string }
+>
 
 async function request(
   frame: Frame,
@@ -112,7 +118,9 @@ export default function ObjectCanvas({
   const [notice, info] = useState("")
   const [instruction, write] = useState(""),
     [candidate, preview] = useState("")
-  const [report, setReport] = useState<PriceReport>(),
+  const [report, setReport] = useState<TextReport>(),
+    [edit, setEdit] = useState<Edit>(),
+    [reveal, setReveal] = useState<Reveal>({}),
     [showBefore, peek] = useState(false),
     [checked, check] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -133,6 +141,20 @@ export default function ObjectCanvas({
       p.id ===
       selected,
   )
+  // 옮기거나 숨기거나 지워서 뒤가 드러난 객체 중 검사를 통과하지 못한 것
+  const exposed = Object.entries(reveal).filter(([id, item]) => {
+    if (item.verdict === "clear") return false
+    const p = parts.find((part) => part.id === id)
+    return (
+      !p ||
+      !p.visible ||
+      p.dx !== 0 ||
+      p.dy !== 0 ||
+      p.angle % 360 !== 0 ||
+      p.size < 100 ||
+      p.opacity < 1
+    )
+  })
   const locked = busy || !!candidate || compare
   function remember() {
     version.current++
@@ -155,6 +177,7 @@ export default function ObjectCanvas({
   function settle() {
     preview("")
     setReport(undefined)
+    setEdit(undefined)
     peek(false)
     check(false)
   }
@@ -171,6 +194,7 @@ export default function ObjectCanvas({
           replay ? { mode: "review", consent: "" } : {},
         )
         set(result.parts)
+        setReveal(result.reveal || {})
         if (result.reused)
           info("저장한 분리 결과를 재검증했습니다. 추가 호출 0회")
       } else
@@ -194,7 +218,7 @@ export default function ObjectCanvas({
       active &&
     candidate &&
     !showBefore
-      ? { ...p, src: candidate }
+      ? { ...p, src: candidate, ...edit?.box }
       : p,
   )
   const flow: Partial<DesignFlowState> = {
@@ -363,7 +387,11 @@ export default function ObjectCanvas({
               {active && selected !== "background" && (
                 <fieldset disabled={locked}>
                   <p className={s.help}>
-                    배경 복원과 경계를 확인한 뒤 드래그해 보세요.
+                    {!reveal[selected] || reveal[selected].verdict === "clear"
+                      ? "뺀 자리에서 흔적이나 구멍을 찾지 못했어요. 드래그해 보세요."
+                      : reveal[selected].verdict === "suspected"
+                        ? "옮기거나 숨기면 뺀 자리에 흔적이나 구멍이 보일 수 있어요."
+                        : "뺀 자리를 자동으로 확인하지 못했어요. 옮긴 뒤 직접 확인해 주세요."}
                   </p>
                   <div className={s.tools9}>
                     <button onClick={() => patch({ visible: !active.visible })}>
@@ -411,6 +439,21 @@ export default function ObjectCanvas({
                   </label>
                 </fieldset>
               )}
+              {exposed.map(([id, item]) => (
+                <div key={id} className={s.warning} role="status">
+                  <b>{item.name} 자리를 확인해 주세요.</b>{" "}
+                  {item.verdict === "suspected"
+                    ? "뺀 자리에 이전 흔적이나 구멍이 있을 수 있어요. 제자리로 되돌리거나 그대로 써도 되는지 확인하세요."
+                    : "자동으로 판단하지 못했어요. 저장하기 전에 직접 확인하세요."}
+                  {item.image && (
+                    <img
+                      className={s.proof}
+                      src={item.image}
+                      alt={item.name + " 객체를 뺀 자리"}
+                    />
+                  )}
+                </div>
+              ))}
               {!locked && (
                 <button
                   className={s.secondary}
@@ -430,7 +473,7 @@ export default function ObjectCanvas({
               <p className={s.help}>
                 문구와 가격, 경계와 잔상을 직접 대조하세요.
               </p>
-              {report && <PriceReportView report={report} />}
+              {report && <TextReportView report={report} />}
               <button
                 className={s.secondary}
                 aria-pressed={showBefore}
@@ -446,14 +489,17 @@ export default function ObjectCanvas({
                     checked={checked}
                     onChange={(e) => check(e.target.checked)}
                   />
-                  새 가격이 {report.price}인지 눈으로 확인했습니다.
+                  새 글자가 “{report.value}”와 같은지 눈으로 확인했습니다.
                 </label>
               )}
               <button
                 className={s.primary}
                 disabled={compare || showBefore || (!!report && !checked)}
                 onClick={() => {
-                  patch({ src: candidate })
+                  patch({
+                    src: candidate,
+                    ...(edit && { ...edit.box, edit: edit.key }),
+                  })
                   settle()
                   write("")
                 }}
@@ -464,9 +510,11 @@ export default function ObjectCanvas({
                 취소
               </button>
             </>
-          ) : active?.id === "price" ? (
+          ) : active && (active.id === "price" || active.id === "title") ? (
             active.visible && (
-              <PricePanel
+              <TextPanel
+                key={active.id}
+                id={active.id}
                 locked={locked}
                 replay={replay}
                 send={(action, fields) =>
@@ -479,7 +527,7 @@ export default function ObjectCanvas({
                   JSON.stringify({
                     version: version.current,
                     parts: parts.map(
-                      ({ id, dx, dy, size, angle, opacity, visible }) => ({
+                      ({ id, dx, dy, size, angle, opacity, visible, edit }) => ({
                         id,
                         dx,
                         dy,
@@ -487,15 +535,17 @@ export default function ObjectCanvas({
                         angle,
                         opacity,
                         visible,
+                        edit,
                       }),
                     ),
                   })
                 }
                 onBusy={wait}
                 onError={fail}
-                onResult={(image, result) => {
-                  preview(image)
-                  setReport(result)
+                onResult={(result, proof) => {
+                  preview(result.src)
+                  setEdit(result)
+                  setReport(proof)
                 }}
                 onRegion={(price, rect) => {
                   if (

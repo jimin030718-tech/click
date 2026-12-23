@@ -48,7 +48,7 @@ export type Frame = {
   expected?: string
   validation?: { changedOutsideMaskPixelCount: number }
   // 있으면 가격 영역 수정(경로 B) 결과입니다. 독립 객체가 아닙니다.
-  report?: import("./PricePanel").PriceReport
+  report?: import("./TextPanel").TextReport
   url: string
 }
 
