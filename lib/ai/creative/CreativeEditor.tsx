@@ -222,7 +222,7 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
                 />
-                <span>포스터를 외부 AI 서비스로 보내고, 오늘 나누기 1번을 쓰는 것에 동의해요.</span>
+                <span>포스터를 외부 AI 서비스(fal)로 보내고, 오늘 나누기 1번을 쓰는 것에 동의해요.</span>
               </label>
               <button className={s.primary} disabled={waiting || !consent || !!blocked} onClick={split}>
                 {waiting ? "나누는 중" : "나누고 편집하기"}

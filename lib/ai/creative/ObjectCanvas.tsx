@@ -7,6 +7,7 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { Frame, Rect } from "./PosterCanvas"
 import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPanel"
 import type { Layer } from "./editorBridge"
+import { inkContrast, inkShare, priceNotes, type PriceLook } from "./priceLook"
 import s from "./poster.module.css"
 
 export type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & {
@@ -69,15 +70,20 @@ async function request(
   return event
 }
 
-async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") {
+async function loadImage(src: string) {
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  return img
+}
+
+async function paint(parts: Part[], width: number, height: number, load = loadImage) {
   const c = document.createElement("canvas")
-  c.width = frame.width
-  c.height = frame.height
+  c.width = width
+  c.height = height
   const ctx = c.getContext("2d")!
   for (const p of parts.filter((p) => p.visible)) {
-    const img = new Image()
-    img.src = p.src
-    await img.decode()
+    const img = await load(p.src)
     ctx.save()
     ctx.translate(
       (p.x + p.w / 2 + p.dx / 100) * c.width,
@@ -102,6 +108,28 @@ async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") 
     )
     ctx.restore()
   }
+  return c
+}
+
+/** 지금 배치에서 가격이 얼마나 크고 또렷한지 */
+async function measurePrice(parts: Part[], frame: Frame, load: typeof loadImage): Promise<PriceLook> {
+  const price = parts.find((p) => p.id === "price")!
+  const pixels = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height)
+  const width = 1000
+  const height = Math.round((width * frame.height) / frame.width)
+  const flat = { ...price, x: 0, y: 0, w: 1, h: 1, dx: 0, dy: 0, angle: 0, size: 100, opacity: 1 }
+  const [alone, under, whole] = await Promise.all([
+    paint([price], width, height, load),
+    paint(parts.filter((p) => p !== price), width, height, load),
+    paint([flat], 600, 200, load),
+  ])
+  const share = inkShare(pixels(whole))
+  const contrast = inkContrast(pixels(alone), pixels(under))
+  return share === null || contrast === null ? null : { width: share * price.w * price.size, contrast }
+}
+
+async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") {
+  const c = await paint(parts, frame.width, frame.height)
   const a = document.createElement("a")
   const blob = await new Promise<Blob>((resolve, reject) =>
     c.toBlob(
@@ -407,6 +435,32 @@ export default function ObjectCanvas({
       </div>
     ),
   }
+  // 옮기거나 크기를 바꾸거나 새 글자를 넣을 때마다 잠시 뒤 다시 잽니다. 받은 그림은 다시 내려받지 않습니다.
+  const [priceNote, setPriceNote] = useState<string[]>([])
+  const images = useRef(new Map<string, Promise<HTMLImageElement>>())
+  const shown = useRef(display)
+  shown.current = display
+  const measurable = !!service
+  useEffect(() => {
+    if (!measurable) return
+    let stopped = false
+    const load = (src: string) => {
+      const found = images.current.get(src) ?? loadImage(src)
+      images.current.set(src, found)
+      found.catch(() => images.current.delete(src))
+      return found
+    }
+    const timer = setTimeout(async () => {
+      const list = shown.current
+      const price = list.find((p) => p.id === "price")
+      const notes = price?.visible ? priceNotes(await measurePrice(list, frame, load).catch(() => null)) : []
+      if (!stopped) setPriceNote(notes)
+    }, 500)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [measurable, parts, candidate, showBefore, edit, frame.width, frame.height]) // eslint-disable-line react-hooks/exhaustive-deps
   type Entry = NonNullable<DesignFlowState["final"]>
   const template: Pick<Entry["template"], "canvas" | "imageSlots"> = {
     canvas: { x: 0, y: 0, width: frame.width, height: frame.height },
@@ -577,11 +631,19 @@ export default function ObjectCanvas({
                     <img
                       className={s.proof}
                       src={item.image}
-                      alt={item.name + " 객체를 뺀 자리"}
+                      alt={item.name + " 뺀 자리"}
                     />
                   )}
                 </div>
               ))}
+              {!compare && priceNote.length > 0 && (
+                <div className={s.warning} role="status">
+                  <b>{priceNote[0]}</b>
+                  {priceNote.slice(1).map((note) => (
+                    <div key={note}>{note}</div>
+                  ))}
+                </div>
+              )}
               {!locked && !service && (
                 <button
                   className={s.secondary}

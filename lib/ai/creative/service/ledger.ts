@@ -34,6 +34,8 @@ export type JobDetail = {
   /** 마무리를 맡은 시각(초) */
   claimedAt?: number
   purged?: true
+  /** 주인이 지운 포스터. 파일까지 지워지면 purged 도 붙습니다. */
+  hidden?: true
 }
 
 export type Job = JobDetail & { id: string; kind: CreativeKind; createdAt: number }
@@ -78,7 +80,9 @@ export type Ledger = {
   children(userId: string, parentId: string): Promise<Job[]>
   /** 이 사람의 지우지 않은 작업 폴더 (최신순) */
   projects(userId: string): Promise<Job[]>
-  /** 보관 기간이 지난 작업 폴더 (모든 사람, 오래된 순) */
+  /** 주인이 지웁니다. 이 포스터로 진행 중인 작업이 있거나 내 포스터가 아니면 false */
+  hide(userId: string, id: string): Promise<boolean>
+  /** 보관 기간이 지났거나 주인이 지웠는데 파일이 남은 작업 폴더 (모든 사람, 오래된 순) */
   expired(olderThanMs: number, limit: number): Promise<Job[]>
   markPurged(id: string): Promise<void>
 }
@@ -274,16 +278,42 @@ export function createLedger(
       return rows.map(toJob)
     },
 
+    async hide(userId, id) {
+      // 예약과 같은 잠금을 써서, 지우는 순간에 분리나 글자 수정이 새로 시작되지 않게 합니다.
+      const [, rows] = (await transaction((tx) => [
+        tx`SELECT pg_advisory_xact_lock(${LOCK_ID}::bigint)`,
+        tx`
+          UPDATE ai_usage SET detail = (detail::jsonb || '{"hidden":true}'::jsonb)::text
+          WHERE id = ${id}::bigint AND kakao_id = ${userId} AND feature = 'creative-generate'
+            AND CASE WHEN feature LIKE 'creative-%'
+              THEN detail::jsonb->>'env' = ${environment} AND detail::jsonb->>'status' = 'succeeded'
+              ELSE false END
+            AND NOT EXISTS (
+              SELECT 1 FROM ai_usage child
+              WHERE child.kakao_id = ${userId}
+                AND CASE WHEN child.feature IN ('creative-split', 'creative-text')
+                  THEN child.detail::jsonb->>'parent' = ${id}
+                    AND child.detail::jsonb->>'status' IN ('reserved', 'submitted', 'finalizing')
+                    AND (child.created_at > now() - make_interval(secs => ${ACTIVE_SECONDS}::int)
+                      OR (child.detail::jsonb->>'claimedAt')::numeric
+                        > extract(epoch FROM now()) - ${CLAIM_SECONDS}::int)
+                  ELSE false END)
+          RETURNING id`,
+      ])) as Row[][]
+      return rows.length === 1
+    },
+
     async expired(olderThanMs, limit) {
       const rows = await sql`
         SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
         FROM ai_usage
         WHERE feature = 'creative-generate'
-          AND created_at < now() - make_interval(secs => ${Math.round(olderThanMs / 1000)}::int)
           AND CASE WHEN feature LIKE 'creative-%'
             THEN detail::jsonb->>'env' = ${environment}
               AND detail::jsonb->>'status' <> 'cancelled'
               AND detail::jsonb->'purged' IS NULL
+              AND (created_at < now() - make_interval(secs => ${Math.round(olderThanMs / 1000)}::int)
+                OR detail::jsonb->'hidden' IS NOT NULL)
             ELSE false END
         ORDER BY id LIMIT ${limit}::int`
       return rows.map(toJob)

@@ -63,7 +63,7 @@ export function createGenerator({
       }
       try {
         await campaign({
-          config: { fal: falKey },
+          config: { fal: falKey, keepRequests: false },
           memo: input.memo,
           copy,
           photo: input.photo,

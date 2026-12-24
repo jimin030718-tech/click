@@ -108,6 +108,8 @@ export default function CreativeStudio() {
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+  const [removing, setRemoving] = useState(false)
   const [lost, setLost] = useState(false)
   // 같은 내용을 다시 보내면 같은 번호를 써서 두 번 결제되지 않게 합니다.
   const requestKey = useRef("")
@@ -150,7 +152,32 @@ export default function CreativeStudio() {
     setEditing(false)
     setChecked(false)
     setError("")
+    setNotice("")
     window.scrollTo(0, 0)
+  }
+
+  async function remove(target: Job) {
+    if (
+      removing ||
+      !window.confirm(
+        `${day(target.createdAt)} 포스터를 지울까요?\n\n이미지와 편집한 내용이 모두 지워지고 되돌릴 수 없어요. 오늘 쓴 횟수는 돌아오지 않아요.`,
+      )
+    )
+      return
+    setRemoving(true)
+    setError("")
+    setNotice("")
+    try {
+      await call("/projects/" + target.id, { method: "DELETE" })
+      setPoster(undefined)
+      setNotice("포스터를 지웠어요.")
+      setStatus((now) => now && { ...now, posters: now.posters?.filter((item) => item.id !== target.id) })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setRemoving(false)
+      refresh().catch(() => {})
+    }
   }
 
   // 끝날 때까지 몇 초마다 물어봅니다. 묻는 것은 무료입니다.
@@ -195,6 +222,9 @@ export default function CreativeStudio() {
     if (error) alert.current?.scrollIntoView({ block: "nearest" })
   }, [error])
   useEffect(() => {
+    if (notice) alert.current?.scrollIntoView({ block: "nearest" })
+  }, [notice])
+  useEffect(() => {
     if (poster) heading.current?.focus({ preventScroll: true })
   }, [poster])
   useEffect(() => {
@@ -206,6 +236,7 @@ export default function CreativeStudio() {
     pending.current = true
     setSending(true)
     setError("")
+    setNotice("")
     const body = new FormData()
     body.set("key", (requestKey.current ||= crypto.randomUUID()))
     body.set("memo", memo)
@@ -236,7 +267,13 @@ export default function CreativeStudio() {
   const waiting = sending || !!job
   const blocked = status ? blockedBy(status.available ? quota : undefined) : ""
 
-  const feedback = error && (
+  const feedback = !error ? (
+    notice && (
+      <div ref={alert} className={s.done} role="status">
+        {notice}
+      </div>
+    )
+  ) : (
     <div ref={alert} className={s.error} role="alert">
       {error}
       {(lost || !status) && (
@@ -278,6 +315,7 @@ export default function CreativeStudio() {
           <button
             onClick={() => {
               setPoster(undefined)
+              setError("")
               window.scrollTo(0, 0)
             }}
           >
@@ -335,9 +373,13 @@ export default function CreativeStudio() {
             <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
             {keep && (
               <p className={s.help}>
-                {day(poster.createdAt)}에 만들었어요. {keep.days}일 동안 보관하고 그 뒤에는 지워요.
+                {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
               </p>
             )}
+            <button className={s.erase} disabled={removing} onClick={() => remove(poster)}>
+              {removing ? "지우는 중" : "이 포스터 지우기"}
+            </button>
+            {feedback}
           </section>
         </div>
       </main>
@@ -394,9 +436,17 @@ export default function CreativeStudio() {
             <label className={s.agree}>
               <input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>
-                사용할 권한이 있는 자료이고, 포스터를 만들기 위해 외부 AI 서비스로 보내는 것에 동의해요.
+                사용할 권한이 있는 자료이고, 포스터를 만들기 위해 외부 AI 서비스(fal)로 보내는 것에 동의해요.
               </span>
             </label>
+            <ul className={s.report} aria-label="자료 보관 안내">
+              <li>입력한 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 저장하지 않아요.</li>
+              <li>
+                완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
+                없고 자동으로 지워져요.
+              </li>
+              <li>보관 중인 포스터는 언제든 직접 지울 수 있어요.</li>
+            </ul>
             {full && (
               <p className={s.warning}>
                 포스터는 {keep.count}개까지 보관해요. 새 포스터가 완성되면 가장 오래된 포스터(
@@ -430,13 +480,21 @@ export default function CreativeStudio() {
               <h2 id="kept">
                 보관 중인 포스터 {posters.length}/{keep?.count}
               </h2>
-              <p className={s.help}>{keep?.days}일이 지나면 지워져요.</p>
               <ul>
                 {posters.map((item) => (
                   <li key={item.id}>
                     <button type="button" onClick={() => open(item)} aria-label={day(item.createdAt) + " 포스터 보기"}>
                       <img src={file(item.id, "preview.webp")} alt="" loading="lazy" />
                       <span>{day(item.createdAt)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={s.erase}
+                      disabled={removing}
+                      onClick={() => remove(item)}
+                      aria-label={day(item.createdAt) + " 포스터 지우기"}
+                    >
+                      지우기
                     </button>
                   </li>
                 ))}

@@ -63,15 +63,15 @@ export async function readAll(storage: Pick<CreativeStorage, "read">, project: s
 
 export type CreativeStorage = NonNullable<ReturnType<typeof createStorage>>
 
-/** 7일이 지났거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
+/** 7일이 지났거나, 주인이 지웠거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
 export function projectsToRemove(projects: Job[], now: number) {
   const kept = projects
-    .filter((job) => job.status === "succeeded")
+    .filter((job) => job.status === "succeeded" && !job.hidden)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, KEEP_PROJECTS)
   return projects.filter(
     (job) =>
-      now - job.createdAt > KEEP_MS + GRACE_MS || (job.status === "succeeded" && !kept.includes(job)),
+      job.hidden || now - job.createdAt > KEEP_MS + GRACE_MS || (job.status === "succeeded" && !kept.includes(job)),
   )
 }
 
@@ -90,4 +90,24 @@ export async function cleanUp(ledger: Ledger, storage: CreativeStorage, userId: 
     console.error("creative cleanup failed", { removed })
   }
   return removed
+}
+
+/**
+ * 하루 1번 도는 정리. 한 폴더를 못 지워도 나머지는 계속 지우고, 못 지운 것은 다음 날 다시 합니다.
+ * 같은 때 두 번 불려도 이미 지운 폴더를 다시 지울 뿐이라 문제없습니다.
+ */
+export async function cleanAll(ledger: Ledger, storage: CreativeStorage, deadline = Date.now() + 40_000) {
+  let removed = 0
+  let failed = 0
+  for (const job of await ledger.expired(KEEP_MS + GRACE_MS, 300)) {
+    if (Date.now() > deadline) break
+    try {
+      await storage.remove(job.project)
+      await ledger.markPurged(job.id)
+      removed++
+    } catch {
+      failed++
+    }
+  }
+  return { removed, failed }
 }

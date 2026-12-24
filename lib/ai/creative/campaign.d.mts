@@ -1,5 +1,5 @@
 export function campaign(options: {
-  config: { fal?: string }
+  config: { fal?: string; keepRequests?: boolean }
   memo: string
   copy: string
   photo: string | null

@@ -2,7 +2,7 @@
 //
 // 순서: 스위치 → 출처 → 로그인 → 허용 계정 → 입력 → 연결 준비 → 원본 작업의 주인 → 비용 예약 → 호출 1회
 // 하나라도 실패하면 호출하지 않습니다. 자동 재시도는 없습니다.
-import { createHash, randomUUID } from "node:crypto"
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import sharp from "sharp"
 import { isTrustedAiOrigin } from "@/lib/ai/aiRequest"
 import { CREATIVE_KINDS, RESERVE_USD, type CreativeKind } from "./costs"
@@ -11,7 +11,7 @@ import type { Generator } from "./generate"
 import { InputError, readInput, readSmallJson } from "./input"
 import { ACTIVE_MS, isUnfinished, type Job, type JobStatus, type Ledger } from "./ledger"
 import { enabledEnvironment, isReady, readSettings, type CreativeEnvironment, type Env } from "./settings"
-import { cleanUp, KEEP_MS, KEEP_PROJECTS, type CreativeStorage } from "./storage"
+import { cleanAll, cleanUp, KEEP_MS, KEEP_PROJECTS, type CreativeStorage } from "./storage"
 
 const denied = {
   off: [404, "찾을 수 없어요."],
@@ -23,6 +23,8 @@ const denied = {
   "not-found": [404, "작업을 찾을 수 없어요."],
   "key-reused": [409, "이미 다른 작업에 쓴 요청이에요. 새로 시작해 주세요."],
   busy: [409, "만들고 있는 포스터가 있어요."],
+  working: [409, "이 포스터로 하고 있는 작업이 있어요. 끝난 뒤에 지워 주세요."],
+  secret: [401, "허용되지 않은 요청이에요."],
   limit: [429, "오늘 횟수를 모두 썼어요. 내일 다시 만들 수 있어요."],
   budget: [429, "오늘 준비한 제작량이 끝났어요. 내일 다시 만들 수 있어요."],
   failed: [502, "만들지 못했어요."],
@@ -125,7 +127,7 @@ export function createCreativeService({
   now = Date.now,
 }: CreativeServices) {
   const kept = (job: Job) =>
-    job.kind === "generate" && job.status === "succeeded" && !job.purged && now() - job.createdAt <= KEEP_MS
+    job.kind === "generate" && job.status === "succeeded" && !job.purged && !job.hidden && now() - job.createdAt <= KEEP_MS
 
   async function enter(request: Request, { write = false } = {}) {
     const environment = enabledEnvironment(env)
@@ -235,7 +237,7 @@ export function createCreativeService({
             ledger,
             user.id,
             (outcome) => service.finish(user.id, id, outcome),
-            job.parent !== null && (!parent || parent.purged),
+            job.parent !== null && (!parent || parent.purged || parent.hidden === true),
           )
           if (saved && job.kind === "generate") await cleanUp(ledger, storage, user.id, now())
         } catch {
@@ -373,6 +375,39 @@ export function createCreativeService({
         return { ok: true as const, saved: true }
       }),
 
+    /** 포스터와 편집한 내용을 모두 지웁니다. 비용과 횟수 기록은 남습니다. */
+    remove: (request: Request, id: string) =>
+      guarded("remove", async () => {
+        const opened = await enterPoster(request, id, { write: true })
+        if (!opened.ok) return opened
+        const { storage, ledger, poster } = opened
+        if (!(await ledger.hide(opened.id, poster.id))) return deny("working")
+        // 여기부터는 아무도 열 수 없습니다. 파일을 못 지웠으면 다음 정리 때 다시 지웁니다.
+        try {
+          await storage.remove(poster.project)
+          await ledger.markPurged(poster.id)
+        } catch {
+          console.error("creative service failed", { stage: "remove-files" })
+        }
+        return { ok: true as const, deleted: true }
+      }),
+
+    /** 하루 1번 도는 정리. 사람이 아니라 Vercel Cron 이 부르며 운영에서만 됩니다. */
+    cleanup: (request: Request) =>
+      guarded("cleanup", async () => {
+        const environment = enabledEnvironment(env)
+        if (environment !== "production") return deny("off")
+        const secret = env.CRON_SECRET ?? ""
+        const digest = (value: string) => createHash("sha256").update(value).digest()
+        const given = request.headers.get("authorization") ?? ""
+        if (secret.length < 16 || !timingSafeEqual(digest(given), digest("Bearer " + secret))) return deny("secret")
+        const storage = openStorage()
+        if (!env.DATABASE_URL || !storage) return deny("not-ready")
+        const result = await cleanAll(openLedger(environment), storage)
+        console.info("creative cleanup", result)
+        return result.failed ? deny("unavailable") : { ok: true as const, removed: result.removed }
+      }),
+
     /** 주인에게만 이미지 내용을 전달합니다. 저장소 주소는 알려 주지 않습니다. */
     file: (request: Request, id: string, name: string) =>
       guarded("file", async () => {
@@ -431,6 +466,15 @@ export function createCreativeService({
         if (reserved.result === "duplicate") {
           if (job.kind !== kind || job.parent !== (parentId ?? null)) return deny("key-reused")
           return { ok: true as const, created: false, job: publicJob(job, now()) }
+        }
+
+        // 예약하는 사이에 포스터를 지웠으면 유료 호출 전에 멈춥니다.
+        if (parentId !== undefined) {
+          const parent = await ledger.get(user.id, parentId)
+          if (!parent || !kept(parent)) {
+            await service.finish(user.id, job.id, { status: "failed", costUsd: 0, reason: "gone" })
+            return deny("not-found")
+          }
         }
 
         let submitted: Awaited<ReturnType<typeof submit>>

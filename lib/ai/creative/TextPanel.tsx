@@ -291,7 +291,7 @@ export default function TextPanel({
                 onChange={(e) => agree(e.target.checked)}
               />
               {service
-                ? "글자 그림을 외부 AI 서비스로 보내고, 오늘 글자 바꾸기 1번을 쓰는 것에 동의해요."
+                ? "글자 그림을 외부 AI 서비스(fal)로 보내고, 오늘 글자 바꾸기 1번을 쓰는 것에 동의해요."
                 : "글자 이미지의 fal 전송, 로컬 저장과 유료 수정 1회에 동의합니다."}
             </label>
           )}
