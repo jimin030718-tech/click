@@ -334,6 +334,20 @@ git push --force-with-lease origin 작업브랜치이름:preview/phase12
 - 한 번에 한 가지 코드만 시험할 수 있다. 다른 사람이 시험 중인지 먼저 확인한다.
 - 올리면 고정 주소의 내용이 바뀐다. 만드는 중인 작업이 없을 때 올린다.
 
+## 내 PC에서 먼저 시험하기
+
+카카오 Preview 주소 등록 전에 `http://localhost:3000`에서 실제 AI를 시험할 때 쓴다. 실행 스크립트는 `phase12Local.mjs`, 안전장치 시험은 `phase12Local.test.mjs`다.
+
+```
+node lib/ai/creative/phase12Local.mjs
+```
+
+- 끄기는 `Ctrl + C`. **`npm run dev`로는 켜지 않는다.** 그 명령은 운영 DB를 쓴다.
+- `.env.phase12-test.local`의 `DATABASE_URL`, `CLICK_CREATIVE_ALLOWED_USERS`, `CLICK_CREATIVE_BLOB_READ_WRITE_TOKEN`을 읽는다. 운영 DB와 호스트가 같거나 비교할 수 없으면 켜지 않는다. 켠 뒤에도 `phase12LocalGuard.mjs`가 DB 요청마다 시험용인지 확인하고 아니면 막는다.
+- 횟수(3·1·3)와 하루 예산($2)은 스크립트 안에 있다. `.env.local`은 읽기만 한다.
+- 로그인하면 시험용 DB에 실제 회원이 생긴다. 그 뒤 `phase12Db.test.mjs`는 안전장치 때문에 멈춘다.
+- Vercel의 처리 시간, 메모리, 4.5MB 제한, Preview 로그인은 PC에서 확인되지 않는다. Preview 시험은 따로 한다.
+
 ## 하루 1회 정리 (Vercel Cron)
 
 - `vercel.json`에 `0 19 * * *`로 적었다. Cron은 항상 UTC라 **한국 시간 새벽 4시대**에 돈다. Hobby에서는 그 시간 안의 아무 때나 실행된다.
