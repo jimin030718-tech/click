@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ImagePath)
+param([Parameter(Mandatory=$true)][string]$ImagePath,[switch]$Boxes)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
@@ -19,7 +19,13 @@ try {
   $bitmap=Wait-ClickRecognition ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
   $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
   $result=Wait-ClickRecognition ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-  $result.Lines | ForEach-Object { $_.Text }
+  if ($Boxes) {
+    "angle|" + ([double]$result.TextAngle).ToString([Globalization.CultureInfo]::InvariantCulture)
+    foreach ($line in $result.Lines) {
+      foreach ($word in $line.Words) { $b=$word.BoundingRect; "$([int]$b.X),$([int]$b.Y),$([int]$b.Width),$([int]$b.Height)|$($word.Text)" }
+      "--"
+    }
+  } else { $result.Lines | ForEach-Object { $_.Text } }
 } finally {
   if ($bitmap) { $bitmap.Dispose() }
   $stream.Dispose()
