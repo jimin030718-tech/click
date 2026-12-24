@@ -6,6 +6,15 @@ export const MAX_BODY_BYTES = 4_300_000
 
 export class InputError extends Error {}
 
+/** 편집 요청처럼 짧은 JSON 본문. 모양이 다르면 거절합니다. */
+export async function readSmallJson(request: Request): Promise<Record<string, unknown>> {
+  const length = Number(request.headers.get("content-length"))
+  if (!length || length > 20_000) throw new InputError("요청 내용을 확인해 주세요.")
+  const body: unknown = await request.json().catch(() => null)
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new InputError("요청 내용을 확인해 주세요.")
+  return body as Record<string, unknown>
+}
+
 export type CreativeInput = { key: string; memo: string; copy: string; photo: string | null; logo: string | null }
 
 /** "생딸기라떼 6500원"처럼 상품명과 가격이 분명한 메모는 그대로 표시 문구로 씁니다. 개발 화면과 같은 규칙입니다. */

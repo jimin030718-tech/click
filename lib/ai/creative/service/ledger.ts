@@ -74,6 +74,8 @@ export type Ledger = {
   ): Promise<boolean>
   /** 마무리를 혼자 맡습니다. 이미 맡은 요청이 있으면 false, 그 요청이 3분 넘게 멈췄으면 이어받습니다. */
   claim(userId: string, id: string): Promise<boolean>
+  /** 이 포스터로 시작한 분리와 글자 수정 (최신순) */
+  children(userId: string, parentId: string): Promise<Job[]>
   /** 이 사람의 지우지 않은 작업 폴더 (최신순) */
   projects(userId: string): Promise<Job[]>
   /** 보관 기간이 지난 작업 폴더 (모든 사람, 오래된 순) */
@@ -244,6 +246,18 @@ export function createLedger(
             ELSE false END
         RETURNING id`
       return rows.length === 1
+    },
+
+    async children(userId, parentId) {
+      const rows = await sql`
+        SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
+        FROM ai_usage
+        WHERE kakao_id = ${userId}
+          AND CASE WHEN feature IN ('creative-split', 'creative-text')
+            THEN detail::jsonb->>'env' = ${environment} AND detail::jsonb->>'parent' = ${parentId}
+            ELSE false END
+        ORDER BY id DESC`
+      return rows.map(toJob)
     },
 
     async projects(userId) {

@@ -1,4 +1,5 @@
 // AI 포스터 이미지  GET /api/creative/files/작업번호/poster.png 또는 preview.webp
+// 편집용 조각(part-price.png 등)과 새로 만든 글자(edit-작업번호.png)도 여기서 줍니다.
 // 주인인지 확인한 뒤 서버가 내용을 전달합니다. ?download=1 이면 파일로 저장합니다.
 import { creativeService, toFileResponse } from "@/lib/ai/creative/service"
 

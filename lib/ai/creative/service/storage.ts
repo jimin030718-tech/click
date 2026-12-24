@@ -55,6 +55,12 @@ export function createStorage(env: Env, blob: typeof sdk = sdk) {
   }
 }
 
+/** 저장한 파일을 통째로 읽습니다. 없으면 null */
+export async function readAll(storage: Pick<CreativeStorage, "read">, project: string, name: string) {
+  const file = await storage.read(project, name)
+  return file && Buffer.from(await new Response(file.stream).arrayBuffer())
+}
+
 export type CreativeStorage = NonNullable<ReturnType<typeof createStorage>>
 
 /** 7일이 지났거나, 완성된 작업 중 최근 5개에 들지 않는 것 */

@@ -2,11 +2,13 @@
 //
 // 순서: 스위치 → 출처 → 로그인 → 허용 계정 → 입력 → 연결 준비 → 원본 작업의 주인 → 비용 예약 → 호출 1회
 // 하나라도 실패하면 호출하지 않습니다. 자동 재시도는 없습니다.
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
+import sharp from "sharp"
 import { isTrustedAiOrigin } from "@/lib/ai/aiRequest"
 import { CREATIVE_KINDS, RESERVE_USD, type CreativeKind } from "./costs"
+import { agreeText, checkText, readEdit, readLayers, readSavedScene, saveScene } from "./edit"
 import type { Generator } from "./generate"
-import { InputError, readInput } from "./input"
+import { InputError, readInput, readSmallJson } from "./input"
 import { ACTIVE_MS, isUnfinished, type Job, type JobStatus, type Ledger } from "./ledger"
 import { enabledEnvironment, isReady, readSettings, type CreativeEnvironment, type Env } from "./settings"
 import { cleanUp, KEEP_MS, KEEP_PROJECTS, type CreativeStorage } from "./storage"
@@ -44,6 +46,9 @@ const reasons = {
   image: "완성된 그림에 문제가 있어 사용할 수 없었어요.",
   unclear: "AI 서비스의 응답을 받지 못했어요.",
   late: "결과를 제때 받지 못했어요.",
+  split: "편집용으로 깔끔하게 나누지 못했어요. 완성된 포스터는 그대로 저장할 수 있어요.",
+  text: "새 글자가 원래 자리와 맞지 않아 쓸 수 없었어요. 지금 글자는 그대로예요.",
+  gone: "원본 포스터가 지워져서 결과를 저장하지 못했어요.",
 } as const
 export type Reason = keyof typeof reasons
 
@@ -68,6 +73,10 @@ export type Outcome =
   | { status: "succeeded"; costUsd: number | null }
   | { status: "failed"; costUsd: number | null; reason?: Reason }
   | { status: "unknown"; reason?: Reason }
+
+const smallImage = async (bytes: Buffer) =>
+  "data:image/webp;base64," +
+  (await sharp(bytes).resize({ width: 480, withoutEnlargement: true }).webp({ quality: 85 }).toBuffer()).toString("base64")
 
 const isCost = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
@@ -98,7 +107,14 @@ export type CreativeServices = {
 }
 
 const OPEN: readonly JobStatus[] = ["reserved", "submitted", "finalizing", "unknown"]
-const FILES = ["poster.png", "preview.webp"]
+const FILES =
+  /^(poster\.png|preview\.webp|(part|reveal)-(background|decoration|product|title|price|logo)\.png|edit-\d{1,18}\.png)$/
+
+/** 같은 포스터의 분리는 언제 눌러도 같은 요청 번호가 됩니다. 실패해서 다시 할 때만 번호가 바뀝니다. */
+function splitKey(project: string, attempt: number) {
+  const hash = createHash("sha256").update(`split:${project}:${attempt}`).digest("hex")
+  return [hash.slice(0, 8), hash.slice(8, 12), hash.slice(12, 16), hash.slice(16, 20), hash.slice(20, 32)].join("-")
+}
 
 export function createCreativeService({
   env,
@@ -110,7 +126,6 @@ export function createCreativeService({
 }: CreativeServices) {
   const kept = (job: Job) =>
     job.kind === "generate" && job.status === "succeeded" && !job.purged && now() - job.createdAt <= KEEP_MS
-
 
   async function enter(request: Request, { write = false } = {}) {
     const environment = enabledEnvironment(env)
@@ -124,11 +139,45 @@ export function createCreativeService({
     return { ok: true as const, id, settings, environment }
   }
 
+  /** 보관 중인 내 포스터 하나를 엽니다. 남의 포스터는 없는 포스터와 똑같이 답합니다. */
+  async function enterPoster(request: Request, id: unknown, options?: { write: boolean }) {
+    const user = await enter(request, options)
+    if (!user.ok) return user
+    if (typeof id !== "string" || !/^\d{1,18}$/.test(id)) return deny("not-found")
+    const storage = openStorage()
+    if (!isReady(env) || !storage || !openGenerator) return deny("not-ready")
+    const ledger = openLedger(user.environment)
+    const poster = await ledger.get(user.id, id)
+    if (!poster || !kept(poster)) return deny("not-found")
+    return { ...user, storage, ledger, poster, generator: openGenerator(storage) }
+  }
+
+  async function quotas(user: { id: string; settings: ReturnType<typeof readSettings> }, ledger: Ledger) {
+    const { used, spentUsd, active } = await ledger.usage(user.id)
+    const usage = Object.fromEntries(
+      CREATIVE_KINDS.map((kind) => {
+        const limit = user.settings.limits[kind]
+        return [
+          kind,
+          {
+            limit,
+            remaining: Math.max(0, limit - used[kind]),
+            budgetLeft: spentUsd + RESERVE_USD[kind] <= user.settings.budgetUsd + 1e-9,
+          },
+        ] as const
+      }),
+    )
+    // 접수 전에 멈춘 오래된 작업은 더 확인할 것이 없어 뺍니다.
+    const open = active && (active.providerId || now() - active.createdAt <= ACTIVE_MS) ? active : null
+    return { usage, active: open && publicJob(open, now()) }
+  }
+
   // 오류 내용에는 접속 정보가 섞일 수 있어 단계만 기록합니다.
   async function guarded<T>(stage: string, run: () => Promise<T>): Promise<T | Denied> {
     try {
       return await run()
-    } catch {
+    } catch (error) {
+      if (error instanceof InputError) return { ...deny("invalid"), message: error.message }
       console.error("creative service failed", { stage })
       return deny("unavailable")
     }
@@ -156,28 +205,12 @@ export function createCreativeService({
         if (!user.ok) return user
         if (!isReady(env)) return { ok: true as const, available: false as const }
         const ledger = openLedger(user.environment)
-        const [{ used, spentUsd, active }, projects] = await Promise.all([
-          ledger.usage(user.id),
-          ledger.projects(user.id),
-        ])
-        const kinds = CREATIVE_KINDS.map((kind) => {
-          const limit = user.settings.limits[kind]
-          return [
-            kind,
-            {
-              limit,
-              remaining: Math.max(0, limit - used[kind]),
-              budgetLeft: spentUsd + RESERVE_USD[kind] <= user.settings.budgetUsd + 1e-9,
-            },
-          ] as const
-        })
+        const [{ usage, active }, projects] = await Promise.all([quotas(user, ledger), ledger.projects(user.id)])
         return {
           ok: true as const,
           available: true as const,
-          usage: Object.fromEntries(kinds),
-          // 접수 전에 멈춘 오래된 작업은 더 확인할 것이 없어 뺍니다.
-          active:
-            active && (active.providerId || now() - active.createdAt <= ACTIVE_MS) ? publicJob(active, now()) : null,
+          usage,
+          active,
           posters: projects.filter(kept).slice(0, KEEP_PROJECTS).map((job) => publicJob(job, now())),
           keep: { count: KEEP_PROJECTS, days: KEEP_MS / 86_400_000 },
         }
@@ -193,13 +226,18 @@ export function createCreativeService({
         const job = await ledger.get(user.id, id)
         if (!job) return deny("not-found")
         const storage = openStorage()
-        if (!isUnfinished(job.status) || job.kind !== "generate" || !storage || !openGenerator)
+        if (!isUnfinished(job.status) || !storage || !openGenerator)
           return { ok: true as const, job: publicJob(job, now()) }
         try {
-          const saved = await openGenerator(storage).advance(job, ledger, user.id, (outcome) =>
-            service.finish(user.id, id, outcome),
+          const parent = job.parent === null ? null : await ledger.get(user.id, job.parent)
+          const saved = await openGenerator(storage).advance(
+            job,
+            ledger,
+            user.id,
+            (outcome) => service.finish(user.id, id, outcome),
+            job.parent !== null && (!parent || parent.purged),
           )
-          if (saved) await cleanUp(ledger, storage, user.id, now())
+          if (saved && job.kind === "generate") await cleanUp(ledger, storage, user.id, now())
         } catch {
           // 돈이 드는 일은 없으므로 상태를 그대로 두고 다음 확인 때 이어서 합니다.
           console.error("creative service failed", { stage: "advance" })
@@ -214,13 +252,125 @@ export function createCreativeService({
         if (!user.ok) return user
         const storage = openStorage()
         if (!isReady(env) || !storage || !openGenerator) return deny("not-ready")
-        try {
-          const input = await readInput(request)
-          return await service.start(request, { kind: "generate", key: input.key }, openGenerator(storage).submit(input))
-        } catch (error) {
-          if (error instanceof InputError) return { ...deny("invalid"), message: error.message }
-          throw error
+        const input = await readInput(request)
+        return service.start(request, { kind: "generate", key: input.key }, openGenerator(storage).submit(input))
+      }),
+
+    /** 분리나 글자 수정 접수. 무료 검사를 모두 통과한 뒤에만 비용을 예약합니다. */
+    edit: (request: Request) =>
+      guarded("edit", async () => {
+        const user = await enter(request, { write: true })
+        if (!user.ok) return user
+        const body = await readSmallJson(request)
+        if (body.kind !== "split" && body.kind !== "text") return deny("invalid")
+        const opened = await enterPoster(request, body.parentId, { write: true })
+        if (!opened.ok) return opened
+        const { ledger, poster, storage, generator } = opened
+        const jobs = await ledger.children(user.id, poster.id)
+
+        if (body.kind === "split") {
+          const splits = jobs.filter((job) => job.kind === "split")
+          const done = splits.find((job) => job.status === "succeeded")
+          if (done) return { ok: true as const, created: false, job: publicJob(done, now()) }
+          if (body.consent !== "yes") throw new InputError("외부 AI 서비스로 보내는 것에 동의해 주세요.")
+          const attempt = splits.filter((job) => !isUnfinished(job.status)).length
+          const key = splitKey(poster.project, attempt)
+          return service.start(request, { kind: "split", key, parentId: poster.id }, generator.submitSplit)
         }
+
+        // 같은 번호로 다시 온 요청은 검사 없이 기존 작업을 돌려줍니다.
+        const key = typeof body.key === "string" ? body.key : ""
+        const same = jobs.find((job) => job.kind === "text" && job.key === key)
+        if (same) return { ok: true as const, created: false, job: publicJob(same, now()) }
+        if (body.consent !== "yes") throw new InputError("외부 AI 서비스로 보내는 것에 동의해 주세요.")
+        const layers = await readLayers(storage, poster.project)
+        if (!layers) return deny("not-found")
+        const agreed = await agreeText(await checkText(storage, poster.project, layers, {
+          part: body.part, value: body.value, scene: body.scene,
+        }), { fit: body.fit, agreed: body.agreed, ghostConfirmed: body.ghostConfirmed })
+        return service.start(request, { kind: "text", key, parentId: poster.id }, generator.submitText(agreed))
+      }),
+
+    /** 글자 수정 전 무료 검사. 예약도 저장도 하지 않습니다. */
+    check: (request: Request) =>
+      guarded("check", async () => {
+        const user = await enter(request, { write: true })
+        if (!user.ok) return user
+        const body = await readSmallJson(request)
+        const opened = await enterPoster(request, body.parentId, { write: true })
+        if (!opened.ok) return opened
+        const { storage, poster } = opened
+        const layers = await readLayers(storage, poster.project)
+        if (!layers) return deny("not-found")
+        const { checked } = await checkText(storage, poster.project, layers, {
+          part: body.part, value: body.value, scene: body.scene,
+        })
+        const { value, previous, ghost, ratio, wide, hiddenCrop } = checked
+        return {
+          ok: true as const,
+          check: {
+            value,
+            previous,
+            ghost: { verdict: ghost.verdict },
+            ratio,
+            hidden: await smallImage(hiddenCrop),
+            wide: wide && {
+              outside: wide.outside, overlaps: wide.overlaps, align: wide.align, preview: wide.preview, key: wide.key,
+            },
+          },
+        }
+      }),
+
+    /** 편집에 필요한 모든 것. 아직 나누지 않았으면 layers 가 null 입니다. */
+    project: (request: Request, id: string) =>
+      guarded("project", async () => {
+        const opened = await enterPoster(request, id)
+        if (!opened.ok) return opened
+        const { storage, ledger, poster } = opened
+        const [{ usage, active }, jobs] = await Promise.all([
+          quotas(opened, ledger),
+          ledger.children(opened.id, poster.id),
+        ])
+        const mine = active?.parentId === poster.id ? active : null
+        if (!jobs.some((job) => job.kind === "split" && job.status === "succeeded"))
+          return { ok: true as const, usage, active: mine, layers: null }
+        const [layers, scene, edits] = await Promise.all([
+          readLayers(storage, poster.project),
+          readSavedScene(storage, poster.project),
+          Promise.all(
+            jobs
+              .filter((job) => job.kind === "text" && job.status === "succeeded")
+              .map(async (job) => {
+                const edit = await readEdit(storage, poster.project, job.id)
+                if (!edit) return null
+                const { id: part, value, previous, box, warnings } = edit
+                return { key: job.id, part, value, previous, box, warnings }
+              }),
+          ),
+        ])
+        if (!layers) return deny("not-found")
+        const { width, height, parts, reveal } = layers
+        return {
+          ok: true as const,
+          usage,
+          active: mine,
+          layers: { width, height, parts, reveal },
+          scene,
+          edits: edits.filter((edit) => edit !== null),
+        }
+      }),
+
+    /** 편집 상태 저장. 마지막에 저장한 것이 남습니다. */
+    save: (request: Request, id: string) =>
+      guarded("save", async () => {
+        const opened = await enterPoster(request, id, { write: true })
+        if (!opened.ok) return opened
+        const { storage, poster } = opened
+        const body = await readSmallJson(request)
+        const layers = await readLayers(storage, poster.project)
+        if (!layers) return deny("not-found")
+        await saveScene(storage, poster.project, layers, JSON.stringify(body))
+        return { ok: true as const, saved: true }
       }),
 
     /** 주인에게만 이미지 내용을 전달합니다. 저장소 주소는 알려 주지 않습니다. */
@@ -228,7 +378,7 @@ export function createCreativeService({
       guarded("file", async () => {
         const user = await enter(request)
         if (!user.ok) return user
-        if (!/^\d{1,18}$/.test(id) || !FILES.includes(name)) return deny("not-found")
+        if (!/^\d{1,18}$/.test(id) || !FILES.test(name)) return deny("not-found")
         const storage = openStorage()
         if (!env.DATABASE_URL || !storage) return deny("not-ready")
         const job = await openLedger(user.environment).get(user.id, id)
@@ -262,14 +412,7 @@ export function createCreativeService({
         let project: string = randomUUID()
         if (parentId !== undefined) {
           const parent = await ledger.get(user.id, parentId)
-          if (
-            !parent ||
-            parent.kind !== "generate" ||
-            parent.status !== "succeeded" ||
-            parent.purged ||
-            now() - parent.createdAt > KEEP_MS
-          )
-            return deny("not-found")
+          if (!parent || !kept(parent)) return deny("not-found")
           project = parent.project
         }
 

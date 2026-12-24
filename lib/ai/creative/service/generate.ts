@@ -5,9 +5,10 @@ import sharp from "sharp"
 import { downloadFalResult, FalResultDownloadError } from "@/lib/ai/downloadFalResult"
 import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
+import { editSteps } from "./edit"
 import type { CreativeInput } from "./input"
 import { ACTIVE_MS, CLAIM_MS, type Job, type Ledger } from "./ledger"
-import { CreativeJobError, type Outcome } from "./service"
+import { CreativeJobError, type Outcome, type Reason } from "./service"
 import type { CreativeStorage } from "./storage"
 
 export type Generator = ReturnType<typeof createGenerator>
@@ -32,8 +33,24 @@ export function createGenerator({
   now?: () => number
 }) {
   const queue = createFalQueue(falKey, send)
+  const edits = editSteps({ queue, storage })
+
+  // 받은 그림을 검사하고 저장합니다. 쓸 수 없는 그림이면 이유를 돌려주고, 저장소 오류는 그대로 던집니다.
+  async function storePoster(job: Job, [poster, ...others]: Buffer[]): Promise<Reason | undefined> {
+    if (!poster || others.length) return "image"
+    const width = poster.readUInt32BE(16)
+    const height = poster.readUInt32BE(20)
+    if (Math.abs(width / height - 0.75) > 0.025 || width * height > 6_000_000 || height < 1500) return "image"
+    const preview = await sharp(poster).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 86 }).toBuffer()
+    // 저장 도중 멈춘 작업을 이어받으면 같은 그림을 다시 쓰므로 덮어써도 됩니다.
+    await storage.save(job.project, "poster.png", poster, { replace: true })
+    await storage.save(job.project, "preview.webp", preview, { replace: true })
+  }
 
   return {
+    submitSplit: edits.submitSplit,
+    submitText: edits.submitText,
+
     submit: (input: CreativeInput) => async (job: Job) => {
       const usage = { llmCalls: 0, imageCalls: 0, layerCalls: 0 } as Parameters<typeof campaign>[0]["usage"]
       let copy = input.copy
@@ -61,7 +78,7 @@ export function createGenerator({
           async deliver(request) {
             // 저장소가 고장 났으면 더 비싼 이미지 호출 전에 멈춥니다.
             try {
-              await storage.save(job.project, "project.json", JSON.stringify({ version: 1, copy }))
+              await storage.save(job.project, "project.json", JSON.stringify({ version: 1, copy, logo: Boolean(input.logo) }))
             } catch {
               throw new CreativeJobError(planUsd(), "storage")
             }
@@ -83,8 +100,17 @@ export function createGenerator({
       return { providerId, planUsd: planUsd() }
     },
 
-    /** 접수한 작업이 끝났는지 확인하고, 끝났으면 받아서 저장합니다. 새로 저장했으면 true */
-    async advance(job: Job, ledger: Ledger, userId: string, finish: (outcome: Outcome) => Promise<boolean>) {
+    /**
+     * 접수한 작업이 끝났는지 확인하고, 끝났으면 받아서 저장합니다. 새로 저장했으면 true
+     * gone: 원본 포스터가 이미 지워짐. 저장하지 않고 비용만 정산합니다.
+     */
+    async advance(
+      job: Job,
+      ledger: Ledger,
+      userId: string,
+      finish: (outcome: Outcome) => Promise<boolean>,
+      gone = false,
+    ) {
       if (!job.providerId || (job.status !== "submitted" && job.status !== "finalizing")) return false
       if (job.status === "finalizing" && now() - (job.claimedAt ?? 0) * 1000 < CLAIM_MS) return false
 
@@ -110,12 +136,14 @@ export function createGenerator({
           return false
       }
       const costUsd = add(job.planUsd, result.costUsd)
-      const broken = () => finish({ status: "failed", costUsd, reason: "image" }).then(() => false)
-      if (!result.url) return broken()
+      const unusable: Reason = job.kind === "generate" ? "image" : job.kind
+      const broken = (reason: Reason = unusable) => finish({ status: "failed", costUsd, reason }).then(() => false)
+      if (gone) return broken("gone")
+      if (!result.urls.length || result.urls.length > 6) return broken()
 
-      let poster: Buffer
+      let files: Buffer[]
       try {
-        poster = await download(result.url)
+        files = await Promise.all(result.urls.map(download))
       } catch (error) {
         const code = error instanceof FalResultDownloadError ? error.code : ""
         if (["INVALID_URL", "INVALID_IMAGE", "TOO_LARGE"].includes(code)) return broken()
@@ -125,15 +153,9 @@ export function createGenerator({
         }
         throw error // 잠깐의 연결 문제: 3분 뒤 다시 받음
       }
-      const width = poster.readUInt32BE(16)
-      const height = poster.readUInt32BE(20)
-      if (Math.abs(width / height - 0.75) > 0.025 || width * height > 6_000_000 || height < 1500) return broken()
-
-      const preview = await sharp(poster).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 86 }).toBuffer()
-      // 저장 도중 멈춘 작업을 이어받으면 같은 그림을 다시 쓰므로 덮어써도 됩니다.
-      await storage.save(job.project, "poster.png", poster, { replace: true })
-      await storage.save(job.project, "preview.webp", preview, { replace: true })
-      return finish({ status: "succeeded", costUsd })
+      const store = { generate: storePoster, split: edits.storeLayers, text: edits.storeText }[job.kind]
+      const problem = await store(job, files)
+      return problem ? broken(problem) : finish({ status: "succeeded", costUsd })
     },
   }
 }

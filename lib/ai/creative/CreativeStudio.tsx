@@ -2,51 +2,22 @@
 
 // 허용된 계정에게만 보이는 실제 AI 포스터 화면: 입력 → 진행 → 결과 → PNG 저장
 import { useCallback, useEffect, useRef, useState } from "react"
+import CreativeEditor from "./CreativeEditor"
 import { Icon, PosterCanvas } from "./PosterCanvas"
+import { blockedBy, call, file, POLL_MS, Refused, stages as allStages, type Job, type Usage } from "./studioClient"
 import s from "./poster.module.css"
 
-const api = "/api/creative"
-const POLL_MS = 4000
-
-type Job = {
-  id: string
-  status: "reserved" | "submitted" | "finalizing" | "succeeded" | "failed" | "cancelled" | "unknown"
-  createdAt: string
-  message?: string
-}
 type Status = {
   available: boolean
-  usage?: { generate: { limit: number; remaining: number; budgetLeft: boolean } }
+  usage?: Usage
   active?: Job | null
   posters?: Job[]
   keep?: { count: number; days: number }
 }
 
-const stages: Partial<Record<Job["status"], string>> = {
-  reserved: "문구와 구도를 정하고 있어요",
-  submitted: "포스터를 그리고 있어요",
-  finalizing: "결과를 확인하고 있어요",
-}
-const offline = "연결이 끊겼어요. 인터넷 연결을 확인해 주세요."
+const stages = allStages.generate
 const day = (value: string) =>
   new Date(value).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })
-const file = (id: string, name: string) => `${api}/files/${id}/${name}`
-
-class Refused extends Error {}
-
-/** 서버가 답한 거절(Refused)과 연결 문제를 구분합니다. 연결 문제면 접수됐는지 알 수 없습니다. */
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
-  let body
-  try {
-    response = await fetch(api + path, { cache: "no-store", ...init })
-    body = await response.json()
-  } catch {
-    throw new Error(offline)
-  }
-  if (!response.ok) throw new Refused(body?.error || "잠시 후 다시 시도해 주세요.")
-  return body
-}
 
 /** 보내기 전에 사진을 줄입니다. 서버가 한 번에 받을 수 있는 크기가 4.5MB라서 필요합니다. */
 async function shrink(source: File, logo: boolean): Promise<Blob> {
@@ -133,6 +104,7 @@ export default function CreativeStudio() {
   const [consent, setConsent] = useState(false)
   const [job, setJob] = useState<Job>() // 기다리는 작업
   const [poster, setPoster] = useState<Job>() // 보고 있는 결과
+  const [editing, setEditing] = useState(false)
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
@@ -149,19 +121,33 @@ export default function CreativeStudio() {
     return next
   }, [])
 
+  // 하던 일을 이어서 보여 줍니다. 나누기나 글자 바꾸기였으면 그 포스터의 편집 화면을 엽니다.
+  const resume = useCallback((next: Status) => {
+    if (!next.active) return false
+    if (next.active.kind === "generate") setJob(next.active)
+    else {
+      const parent = next.posters?.find((item) => item.id === next.active!.parentId)
+      if (!parent) return false
+      setPoster(parent)
+      setEditing(true)
+    }
+    return true
+  }, [])
+
   const load = useCallback(async () => {
     try {
       const next = await refresh()
       setError("")
-      if (next.active) setJob(next.active)
+      resume(next)
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [refresh])
+  }, [refresh, resume])
   useEffect(() => void load(), [load])
 
   function open(done: Job) {
     setPoster(done)
+    setEditing(false)
     setChecked(false)
     setError("")
     window.scrollTo(0, 0)
@@ -236,8 +222,7 @@ export default function CreativeStudio() {
       if (e instanceof Refused) requestKey.current = ""
       // 답을 못 받았어도 접수됐을 수 있으므로 진행 중인 작업부터 찾습니다.
       const next = await refresh().catch(() => null)
-      if (next?.active) setJob(next.active)
-      else setError((e as Error).message)
+      if (!next || !resume(next)) setError((e as Error).message)
     } finally {
       pending.current = false
       setSending(false)
@@ -249,15 +234,7 @@ export default function CreativeStudio() {
   const keep = status?.keep
   const full = !!keep && posters.length >= keep.count
   const waiting = sending || !!job
-  const blocked = !status
-    ? ""
-    : !status.available || !quota
-      ? "아직 준비 중이에요."
-      : quota.remaining < 1
-        ? "오늘 횟수를 모두 썼어요. 내일 다시 만들 수 있어요."
-        : !quota.budgetLeft
-          ? "오늘 준비한 제작량이 끝났어요. 내일 다시 만들 수 있어요."
-          : ""
+  const blocked = status ? blockedBy(status.available ? quota : undefined) : ""
 
   const feedback = error && (
     <div ref={alert} className={s.error} role="alert">
@@ -279,6 +256,20 @@ export default function CreativeStudio() {
       )}
     </div>
   )
+
+  if (poster && editing)
+    return (
+      <main lang="ko" className={s.root}>
+        <CreativeEditor
+          key={poster.id}
+          poster={poster}
+          close={() => {
+            open(poster)
+            refresh().catch(() => {})
+          }}
+        />
+      </main>
+    )
 
   if (poster)
     return (
@@ -332,6 +323,16 @@ export default function CreativeStudio() {
                 PNG 저장
               </button>
             )}
+            <button
+              className={s.secondary}
+              onClick={() => {
+                setEditing(true)
+                window.scrollTo(0, 0)
+              }}
+            >
+              편집하기
+            </button>
+            <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
             {keep && (
               <p className={s.help}>
                 {day(poster.createdAt)}에 만들었어요. {keep.days}일 동안 보관하고 그 뒤에는 지워요.
