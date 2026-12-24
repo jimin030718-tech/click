@@ -1,12 +1,12 @@
-# CLICK Phase 11 디자인 품질 · 11A 디자인 지식 준비 · 2026-12-24
+# CLICK Phase 11 디자인 품질 · 2026-12-24
 
 ## 현재 상태
 
 |단계|상태|
 |---|---|
-|11A 목표 비교, 선택 가이드, 변경 목록, 평가 계획|이 문서|
-|11B Helium 기획·검사기·NB3 프롬프트 개선|시작 전|
-|11C 실제 생성 비교|시작 전, 비용 승인 필요|
+|11A 목표 비교, 선택 가이드, 변경 목록, 평가 계획|완료 (1~6장)|
+|11B Helium 기획·검사기·NB3 프롬프트 개선|구현 완료, mock으로만 확인 (8장)|
+|11C 실제 생성 비교|실행 전, 비용 승인 필요 (9장)|
 
 11A는 문서와 분석만 했다. 기능 코드는 바꾸지 않았고 유료 API 호출은 0회다. 목표 포스터와 외부 레퍼런스를 AI 공급자에게 보내거나 저장소에 넣지 않았다.
 
@@ -257,9 +257,101 @@ A, B, C, D, G는 저장된 기록이나 코드로 확인한 사실이다. 다만
 - 분리는 포함하지 않았다. 겹친 레터링이 분리되는지 보려면 1회 약 $0.37~0.39를 따로 승인한다.
 - 채점용 OCR은 로컬 Windows OCR이라 무료다.
 
-# 7. 결정이 필요한 것
+# 7. 결정된 것 (2026-12-24)
 
-1. 떡볶이·크루아상의 Phase 9 원본 PNG를 받을 수 있는가 (방안 A와 B를 가름)
-2. 신규 업종을 물냉면으로 할 것인가
-3. 이름에 든 재료를 잔 옆 소품으로 그려도 되는가 (예: `생딸기`라떼의 생딸기). 정하기 전에는 **넣지 않는 쪽**으로 한다
-4. 11C 비용 승인과 판단선
+1. 증빙 ZIP은 받지 않는다. 11C는 **방안 B**로, 개선 전·후를 모두 이 PC에서 만든다(약 7장).
+2. 신규 업종은 **물냉면 9000원**(시험용 가격)이다.
+3. 상품명이나 메모에 **사용자가 직접 적은 재료만** 소품으로 그릴 수 있다. 얼음, 민트, 크림, 김, 달걀처럼 입력에 없는 것은 계속 금지한다. 4장의 "임의로 넣지 않기"도 이 뜻으로 읽는다.
+4. 남은 결정: 11C 비용 승인과 6장의 판단선.
+
+"김"은 먹는 김과 뜨거운 김(steam)을 모두 금지했다. 메모에 `뜨거운`, `모락모락` 같은 말이 있으면 뜨거운 김은 허용한다. 따라서 4-2의 "김(뜨거운 메뉴만)"은 입력에 근거가 있을 때만 쓴다.
+
+# 8. 11B 구현
+
+5장의 줄 번호는 11B 이전 기준이다. 유료 호출은 0회이고, **그림이 실제로 좋아지는지는 아직 모른다.** 11C에서 확인한다.
+
+|5장 번호|바뀐 곳|바뀐 점|
+|---|---|---|
+|1|`facts.mjs`, `campaign.mjs`|색·모양·빛 표현을 통과시키고, 재료·행사·숨은 문구 검사는 더 엄격하게 했다|
+|2, 6|`studioDirection.mjs` `studioSystem`|상품명의 크기·줄 수·획·만나는 지점을 모두 적게 한다. 틀에 박힌 안(가운데 상품, 위에 평범한 글자, 두 색 배경)은 뽑히지 못하게 지시한다|
+|3|`campaign.mjs`, `studioDirection.mjs` `copyRoles`|문구에 역할을 붙이고 두 줄 제목을 허용한다. 가격 지시를 하나로 맞췄다|
+|4|`campaign.mjs` `reviewConcept`|뽑힌 아이디어, 공간 연출, 피할 점을 검사한 뒤 NB3에 보낸다|
+|5|`designGuide.mjs` (새 파일)|업종 6개와 목적 4개의 선택지. 표에 없는 업종에는 질문형 원칙을 준다|
+|8|`studioDirection.mjs` `contrastNotes`|기획이 고른 글자색과 바탕색의 대비를 계산해 4.5:1보다 낮으면 고치라고 NB3에 알린다|
+|11|`phase11Slots.mjs`, `phase11Run.mjs`, `previewServer.mjs`|실험 이름별 저장 공간과 승인|
+
+5장의 7번은 재료 규칙에 필요한 만큼만 반영했다. 10번(여백 6%)은 바꾸지 않았다. 9번의 원칙 원문은 사람 검토 기록과 짝이라 그대로 두고 `/creative`가 보낼 때만 바꾼다.
+
+## 지시가 달라진 예
+
+|대상|개선 전|개선 후|
+|---|---|---|
+|NB3 문구|`Approved literal copy, one line per string: ["생딸기라떼","6,500원"]`|`[{"role":"headline","text":"생딸기라떼"},{"role":"price","text":"6,500원"}]`, `about a quarter of the canvas`, `one line or stack on two`|
+|NB3 가격|`Make the price an integral lettering gesture`|`same lettering family with simpler digits, strong light-dark contrast against what is directly behind it`|
+|NB3 재료|`Illustrate only the named menu item`|`The client wrote these ingredients: strawberry … no ice, no mint, no cream …`|
+|NB3 아이디어|보내지 않음|`CORE IDEA`, `SPATIAL MOVE`, `AVOID`|
+|Helium 레터링|획, 끝모양, 줄바꿈 설명|`about a quarter of the canvas area and at least two thirds of the canvas width`와 상품과 만나는 정확한 지점|
+|Helium 참고 원칙|라떼, 버거, 면, 디저트만 별도 원칙|모든 입력에 업종·목적별 `guide`|
+
+저장된 생딸기라떼의 Helium 응답을 새 코드에 넣어 확인했다. 지워졌던 위계 문장 두 개가 모두 NB3 프롬프트에 남고 제외된 문장은 0개다.
+
+## 검사 규칙
+
+- 재료는 **하나씩** 대조한다. `생딸기라떼`는 딸기만 허용하고 크림, 우유, 얼음을 허용하지 않는다. "민트는 빼줘"처럼 거절한 재료도 허용하지 않는다.
+- 디자인 칸, 아이디어, 피할 점에 숨은 인쇄 문구(`"NEW" badge`, 한글 카피, `half-price`)를 새로 막는다.
+- studio(`livePlan.ts`)는 1번의 색·모양 예외만 함께 받는다. 재료를 하나씩 대조하는 규칙은 `/creative`에만 적용했다. studio는 딸기를 적으면 다른 재료 표현도 통과하는 기존 동작 그대로다.
+- 검사기는 **글로 된 기획**만 본다. NB3가 그림에 얼음이나 고명을 그릴 수 있으므로 11C에서 사람이 확인해야 한다.
+- 목록에 없는 재료 이름은 놓칠 수 있다. 발견하면 `facts.mjs`의 `foods`에 추가한다.
+
+## 검증 기록
+
+- 자동 테스트 493건 통과(기존 479 + `phase11.test.mjs` 14), TypeScript, `npm.cmd run build` 통과
+- 개선 전 사본(`before11/`)은 저장된 실제 응답으로 확인했다. 시스템 지시, 입력, NB3 프롬프트가 Phase 10 때 저장한 기록과 글자 하나까지 같다.
+- Phase 10: 기존 분리·가격·상품명 테스트가 모두 통과했다. 상품과 겹치는 큰 두 줄 제목도 mock으로 분리, 상품명 수정, 가격 수정, 넓히기 미리보기를 확인했다. **실제 NB3가 겹친 글자를 깨끗하게 분리하는지는 미확인이다.**
+
+# 9. 11C 실행 방법
+
+`before`는 11B 이전 기획·검사기·프롬프트 사본(`before11/`)을, `after`는 지금 코드를 쓴다. 실험 이름마다 폴더와 승인이 따로라서 같은 문장을 다시 써도 막히거나 예전 그림이 나오지 않는다. 같은 이름 안에서 같은 문장을 반복하면 이중 결제를 막기 위해 차단한다.
+
+|실험|메뉴|장수|예상 비용|
+|---|---|---:|---:|
+|before|떡볶이, 크루아상, 물냉면|3|약 $0.40~0.47|
+|after|생딸기라떼, 떡볶이, 크루아상, 물냉면|4|약 $0.54~0.62|
+|합계||7|약 **$0.94~1.09**|
+
+생딸기라떼의 개선 전은 `.tmp-phase9/generate-08e7d84f…/result.png`를 쓴다. 비용은 기존 4장의 실제 기록으로 계산한 추정이며 상한이 아니다. 지시가 길어져 after는 장당 $0.01 미만으로 늘 수 있다.
+
+저장소 루트의 PowerShell에서 **한 줄씩** 실행한다. 한 줄이 포스터 1장이고 자동 재시도는 없다. `--approve-one`을 빼면 돈을 쓰지 않고 승인 상태만 보여 준다.
+
+개선 전 3장:
+
+~~~powershell
+$env:CLICK_P11_RUN="before"
+$env:CLICK_P11_GENERATE="3"
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs tteokbokki --approve-one
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs croissant --approve-one
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs naengmyeon --approve-one
+~~~
+
+개선 후 4장. 첫 장을 보고 필수 항목(6장)이 틀리면 멈춘다:
+
+~~~powershell
+$env:CLICK_P11_RUN="after"
+$env:CLICK_P11_GENERATE="4"
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs latte --approve-one
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs tteokbokki --approve-one
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs croissant --approve-one
+node --import ./lib/ai/creative/loader.mjs lib/ai/creative/phase11Run.mjs naengmyeon --approve-one
+~~~
+
+끝나면 설정을 지운다:
+
+~~~powershell
+Remove-Item Env:CLICK_P11_RUN, Env:CLICK_P11_GENERATE
+~~~
+
+- 결과: `.tmp-phase11/before/generate-<해시>/`, `.tmp-phase11/after/generate-<해시>/`. 성공하면 `result.png`의 전체 경로가 화면에 나온다. `helium.json`, `direction.json`, `review.json`, `prompt.json`, `usage.json`(실제 비용)도 함께 저장된다. Git에는 들어가지 않는다.
+- 실패해도 승인 1장을 쓴 것으로 센다. `generate*.lock`은 지우지 않는다. 다시 해야 하면 비용을 따로 승인하고 `after-2` 같은 새 이름을 쓴다.
+- `/creative` 화면에서 저장본을 열려면 `CLICK_P11_RUN`을 그 이름으로, `CLICK_PHASE9`를 `review`로 두고 서버를 켠 뒤 같은 문장을 입력한다. 추가 호출은 없다.
+- 분리 시험(1회 약 $0.37~0.39)은 `CLICK_P11_SPLIT`으로 따로 세며 기본 0이다. 이번 7장 비용에 포함하지 않는다.
+- 비교가 끝나면 `before11/`은 폴더째 지우고 `phase11Slots.mjs`의 before 분기를 정리한다.
