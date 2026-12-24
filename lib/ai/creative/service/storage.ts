@@ -28,9 +28,58 @@ function locate(project: string, name: string) {
   return { path: folder(project) + name, contentType: TYPES[type] }
 }
 
-export function createStorage(env: Env, blob: typeof sdk = sdk) {
+// 한 번 저장하면 내용이 바뀌지 않는 파일. 편집 상태(scene.json)와 편집본(edited.json)은 바뀌므로 넣지 않습니다.
+const FIXED = /^(poster\.png|project\.json|part-[a-z]+\.png|edit-\d+\.(png|json))$/
+const isFixed = (name: string, body: Buffer) =>
+  FIXED.test(name) || (name === "layers.json" && body.includes('"ordered":true')) // 순서를 정한 뒤에는 바뀌지 않음
+
+/**
+ * 서버가 방금 다룬 파일을 잠깐 기억해, 가격 확인 → 접수 → 마무리마다 같은 파일을 저장소에서 다시 받지 않게 합니다.
+ * 이 서버의 메모리에만 있고, 주인을 확인한 뒤에만 읽습니다. 서버가 바뀌면 비어 있으며 그때는 저장소에서 읽습니다.
+ */
+export function createMemory({ maxBytes = 48_000_000, keepMs = 10 * 60 * 1000, now = Date.now } = {}) {
+  const items = new Map<string, { body: Buffer; until: number }>() // 오래 안 쓴 것이 앞
+  let total = 0
+  const drop = (key: string) => {
+    total -= items.get(key)?.body.length ?? 0
+    items.delete(key)
+  }
+  const tidy = () => {
+    for (const [key, item] of items) if (item.until <= now()) drop(key)
+  }
+  return {
+    get(key: string) {
+      tidy()
+      const item = items.get(key)
+      if (!item) return null
+      items.delete(key)
+      items.set(key, item)
+      return item.body
+    },
+    set(key: string, body: Buffer) {
+      tidy()
+      drop(key)
+      if (body.length > maxBytes) return
+      items.set(key, { body, until: now() + keepMs })
+      total += body.length
+      for (const old of items.keys()) {
+        if (total <= maxBytes) break
+        drop(old)
+      }
+    },
+    forget(prefix: string) {
+      for (const key of [...items.keys()]) if (key.startsWith(prefix)) drop(key)
+    },
+  }
+}
+
+export function createStorage(env: Env, blob: typeof sdk = sdk, memory?: ReturnType<typeof createMemory>) {
   const token = privateBlobToken(env)
   if (!token) return null
+  /** 바뀌지 않는 파일이면 잠깐 기억합니다. */
+  const keep = (project: string, name: string, body: Buffer) => {
+    if (isFixed(name, body)) memory?.set(locate(project, name).path, body)
+  }
   return {
     /** 같은 이름이 이미 있으면 실패합니다(원본 보호). 작업 상태 파일만 replace 로 덮어씁니다. */
     async save(project: string, name: string, body: Buffer | string, { replace = false } = {}) {
@@ -42,13 +91,18 @@ export function createStorage(env: Env, blob: typeof sdk = sdk) {
         addRandomSuffix: false,
         allowOverwrite: replace,
       })
+      keep(project, name, Buffer.from(body))
     },
+    keep,
     async read(project: string, name: string) {
       const { path, contentType } = locate(project, name)
+      const held = memory?.get(path)
+      if (held) return { stream: new Blob([new Uint8Array(held)]).stream(), contentType, size: held.length }
       const found = await blob.get(path, { access: "private", token, useCache: false })
       return found?.statusCode === 200 ? { stream: found.stream, contentType, size: found.blob.size } : null
     },
     async remove(project: string) {
+      memory?.forget(folder(project))
       const { blobs } = await blob.list({ prefix: folder(project), token })
       if (blobs.length) await blob.del(blobs.map((item) => item.url), { token })
     },
@@ -56,12 +110,16 @@ export function createStorage(env: Env, blob: typeof sdk = sdk) {
 }
 
 /** 저장한 파일을 통째로 읽습니다. 없으면 null */
-export async function readAll(storage: Pick<CreativeStorage, "read">, project: string, name: string) {
+export async function readAll(storage: Pick<CreativeStorage, "read" | "keep">, project: string, name: string) {
   const file = await storage.read(project, name)
-  return file && Buffer.from(await new Response(file.stream).arrayBuffer())
+  if (!file) return null
+  const body = Buffer.from(await new Response(file.stream).arrayBuffer())
+  storage.keep?.(project, name, body)
+  return body
 }
 
-export type CreativeStorage = NonNullable<ReturnType<typeof createStorage>>
+type Storage = NonNullable<ReturnType<typeof createStorage>>
+export type CreativeStorage = Omit<Storage, "keep"> & Partial<Pick<Storage, "keep">>
 
 /** 7일이 지났거나, 주인이 지웠거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
 export function projectsToRemove(projects: Job[], now: number) {

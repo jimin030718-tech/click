@@ -416,12 +416,15 @@ export default function CreativeStudio() {
               </span>
             </label>
             <ul className={s.report} aria-label="자료 보관 안내">
-              <li>입력한 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 저장하지 않아요.</li>
+              <li>홍보할 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 따로 저장하지 않아요.</li>
+              <li>
+                포스터에 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
+              </li>
               <li>
                 완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
                 없고 자동으로 지워져요.
               </li>
-              <li>보관 중인 포스터는 언제든 직접 지울 수 있어요.</li>
+              <li>보관 중인 포스터는 직접 지울 수 있어요. 나누거나 글자를 바꾸는 중이면 끝난 뒤에 지울 수 있어요.</li>
             </ul>
             {full && (
               <p className={s.warning}>

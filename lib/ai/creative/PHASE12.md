@@ -626,6 +626,10 @@ FROM ai_usage WHERE feature LIKE 'creative-%' ORDER BY id DESC LIMIT 10;
 
 횟수와 예산은 환경 변수로 넣는다. 값이 없을 때의 코드 기본값은 그대로 0(차단)이다. 시험용 DB와 Private 저장소를 만들었다.
 
+## Phase 13
+
+저장소 전송량 기록, 켜기 전 확인표, 켜고 멈추는 순서, 개인정보 처리방침 초안은 [PHASE13.md](PHASE13.md)에 있다.
+
 ## 남은 결정
 
 |번호|질문|제안|필요한 때|

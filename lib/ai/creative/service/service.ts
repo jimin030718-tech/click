@@ -115,6 +115,19 @@ const OPEN: readonly JobStatus[] = ["reserved", "submitted", "finalizing", "unkn
 const FILES =
   /^(poster\.png|preview\.webp|(part|reveal)-(background|decoration|product|title|price|logo)\.png|edit-\d{1,18}\.png|edited\.(png|webp))$/
 
+// 만든 뒤 바뀌지 않는 그림과, 주소의 번호(?v=)로 내용이 정해지는 편집본 미리보기
+const REUSABLE = /^(poster\.png|preview\.webp|(part|reveal)-[a-z]+\.png|edit-\d+\.png|edited\.webp)$/
+
+/**
+ * 브라우저가 보관한 그림을 다시 써도 되는지 비교하는 번호. 화면 속 그림(<img>)으로 부를 때만 붙입니다.
+ * 주소를 직접 열거나 내려받을 때는 보관하지 않아, 로그아웃한 뒤 "뒤로"를 눌러도 남아 있지 않습니다.
+ */
+function fileTag(request: Request, project: string, name: string) {
+  if (request.headers.get("sec-fetch-dest") !== "image" || !REUSABLE.test(name)) return undefined
+  const version = name === "edited.webp" ? new URL(request.url).searchParams.get("v") : ""
+  return `"${createHash("sha256").update(JSON.stringify([project, name, version])).digest("hex").slice(0, 24)}"`
+}
+
 /** 같은 포스터의 분리는 언제 눌러도 같은 요청 번호가 됩니다. 실패해서 다시 할 때만 번호가 바뀝니다. */
 function splitKey(project: string, attempt: number) {
   const hash = createHash("sha256").update(`split:${project}:${attempt}`).digest("hex")
@@ -449,7 +462,10 @@ export function createCreativeService({
         return result.failed ? deny("unavailable") : { ok: true as const, removed: result.removed }
       }),
 
-    /** 주인에게만 이미지 내용을 전달합니다. 저장소 주소는 알려 주지 않습니다. */
+    /**
+     * 주인에게만 이미지 내용을 전달합니다. 저장소 주소는 알려 주지 않습니다.
+     * 브라우저가 같은 그림을 이미 갖고 있으면(file: null) 주인만 확인하고 저장소는 읽지 않습니다.
+     */
     file: (request: Request, id: string, name: string) =>
       guarded("file", async () => {
         const user = await enter(request)
@@ -460,10 +476,13 @@ export function createCreativeService({
         const ledger = openLedger(user.environment)
         const job = await ledger.get(user.id, id)
         if (!job || !kept(job)) return deny("not-found")
+        const tag = fileTag(request, job.project, name)
+        const same = tag !== undefined && (request.headers.get("if-none-match") ?? "").includes(tag)
         if (name === "edited.png" || name === "edited.webp") {
           const edited = await openEdited(storage, job.project)
           // 화면에서 본 편집본과 다른 그림을 주지 않습니다.
           if (!edited || edited.key !== new URL(request.url).searchParams.get("v")) return deny("changed")
+          if (same) return { ok: true as const, file: null, name, tag }
           let image: Buffer
           if (name === "edited.png") image = await renderEdited(storage, job.project, edited)
           else {
@@ -479,10 +498,12 @@ export function createCreativeService({
               size: image.length,
             },
             name,
+            tag,
           }
         }
+        if (same) return { ok: true as const, file: null, name, tag }
         const file = await storage.read(job.project, name)
-        return file ? { ok: true as const, file, name } : deny("not-found")
+        return file ? { ok: true as const, file, name, tag } : deny("not-found")
       }),
 
     /**
@@ -600,16 +621,25 @@ export function toResponse(result: { ok: true } | Denied) {
   return Response.json({ error: result.message, code: result.code }, { status: result.status, headers })
 }
 
-/** 이미지를 나눠 보냅니다. 포스터는 5~7MB라 한 번에 보내는 제한(4.5MB)을 넘습니다. */
+/**
+ * 이미지를 나눠 보냅니다. 포스터는 5~7MB라 한 번에 보내는 제한(4.5MB)을 넘습니다.
+ * 번호(tag)가 있으면 그 브라우저만 보관하되, 쓸 때마다 서버에 물어야 합니다(no-cache). 공용 캐시에는 저장하지 않습니다.
+ */
 export function toFileResponse(
-  result: { ok: true; file: { stream: ReadableStream<Uint8Array>; contentType: string }; name: string } | Denied,
+  result:
+    | { ok: true; file: { stream: ReadableStream<Uint8Array>; contentType: string } | null; name: string; tag?: string }
+    | Denied,
   download: boolean,
 ) {
   if (!result.ok) return toResponse(result)
+  const keep: Record<string, string> = result.tag
+    ? { "Cache-Control": "private, no-cache", ETag: result.tag, Vary: "Cookie, Sec-Fetch-Dest" }
+    : { "Cache-Control": "private, no-store" }
+  if (!result.file) return new Response(null, { status: 304, headers: keep })
   return new Response(result.file.stream, {
     headers: {
       "Content-Type": result.file.contentType,
-      "Cache-Control": "private, no-store",
+      ...keep,
       "X-Content-Type-Options": "nosniff",
       ...(download ? { "Content-Disposition": 'attachment; filename="CLICK-poster.png"' } : {}),
     },
