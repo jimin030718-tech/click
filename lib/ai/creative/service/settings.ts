@@ -39,10 +39,15 @@ export function readSettings(env: Env) {
   }
 }
 
-/** Private 저장소 토큰. 기존 Public 저장소의 토큰을 잘못 넣었으면 쓰지 않습니다. */
+// 토큰 모양: vercel_blob_rw_저장소이름_비밀값
+const storeOf = (token?: string) => /^vercel_blob_rw_([^_]+)_/.exec(token ?? "")?.[1]
+
+/** Private 저장소 토큰. 기존 Public 저장소를 가리키면 쓰지 않습니다. */
 export function privateBlobToken(env: Env) {
-  const token = env.CLICK_CREATIVE_BLOB_TOKEN
-  return token && token !== env.BLOB_READ_WRITE_TOKEN ? token : null
+  const token = env.CLICK_CREATIVE_BLOB_READ_WRITE_TOKEN
+  if (!token || token === env.BLOB_READ_WRITE_TOKEN) return null
+  const store = storeOf(token)
+  return store && store === storeOf(env.BLOB_READ_WRITE_TOKEN) ? null : token
 }
 
 /** 유료 작업에 필요한 연결이 모두 있는지. DB가 없으면 통과가 아니라 차단입니다. */

@@ -183,3 +183,9 @@
 .widen{margin:12px 0;padding:14px;border:1px solid var(--stroke);border-radius:12px}
 .widen img{display:block;width:100%;max-width:300px;margin:10px auto}
 .widen .agree{margin:0;padding:7px 0}
+.kept{margin-top:34px;border-top:1px solid var(--stroke);padding-top:22px}
+.kept h2{font-size:17px;font-weight:750}
+.kept ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:12px;margin-top:12px}
+.root .kept button{flex-direction:column;width:100%;gap:6px;font-size:13px;font-weight:500;color:var(--sub)}
+.kept img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#e6e7e5}
+.error .secondary{margin:10px 0 0}

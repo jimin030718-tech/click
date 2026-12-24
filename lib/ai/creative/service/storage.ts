@@ -1,6 +1,6 @@
 // AI 포스터 결과를 Private Blob 저장소에 두는 도우미. ⚠️ 서버 코드에서만 import 하세요.
 //
-// 아직 어디에도 연결하지 않았습니다(PR 2에서 사용). CLICK_CREATIVE_BLOB_TOKEN 이 없으면 null 을 돌려줍니다.
+// CLICK_CREATIVE_BLOB_READ_WRITE_TOKEN 이 없으면 null 을 돌려줍니다. 기존 Public 저장소의 토큰은 쓰지 않습니다.
 // 주소를 화면에 주지 않고, 서버가 주인을 확인한 뒤 내용을 전달해야 합니다.
 import { del, get, list, put } from "@vercel/blob"
 import type { Job, Ledger } from "./ledger"

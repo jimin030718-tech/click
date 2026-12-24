@@ -1,0 +1,13 @@
+// AI 포스터 이미지  GET /api/creative/files/작업번호/poster.png 또는 preview.webp
+// 주인인지 확인한 뒤 서버가 내용을 전달합니다. ?download=1 이면 파일로 저장합니다.
+import { creativeService, toFileResponse } from "@/lib/ai/creative/service"
+
+export const maxDuration = 60
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string; name: string }> }) {
+  const { id, name } = await params
+  return toFileResponse(
+    await creativeService.file(request, id, name),
+    name === "poster.png" && new URL(request.url).searchParams.has("download"),
+  )
+}
