@@ -5,7 +5,7 @@
 |단계|상태|
 |---|---|
 |조사와 설계|완료 (이 문서)|
-|PR 1 서버 안전장치|코드와 무료 테스트 완료. 실제 Postgres 동시 요청 시험은 Neon 브랜치에서 할 일로 남음|
+|PR 1 서버 안전장치|코드, 무료 테스트, 실제 Postgres 동시 요청 시험 완료 (2026-12-24, Neon 시험용 브랜치). 합치기 전|
 |PR 2 생성과 PNG 저장|시작 전|
 |PR 3 분리, 객체 수정, 저장·복원|시작 전|
 |PR 4 진입점, 화면 마감, 시연|시작 전|
@@ -280,7 +280,7 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 1. **카카오 로그인**: 카카오에 등록된 주소로만 돌아온다. 배포마다 바뀌는 주소 대신 브랜치 고정 주소를 쓰고, 그 주소의 `/api/auth/callback/kakao`를 카카오 개발자 사이트에 등록한다. 회원번호가 이어지려면 운영과 같은 카카오 앱이어야 한다. **[확인 필요]**
 2. **요청 출처**: `isTrustedAiOrigin`은 배포별 주소와 운영 주소만 자동 허용한다. 브랜치 고정 주소를 `AI_ALLOWED_ORIGINS`에 넣는다.
 3. **접근 보호**: Preview에 Vercel 로그인이 걸려 있으면 다른 PC에서 시연할 때 막힌다. 앱 로그인과 허용 계정이 동작하는지 확인하기 전에는 보호를 풀지 않는다. **[확인 필요]**
-4. **DB**: 지금은 로컬, Preview, 운영이 같은 DB다. 시험 기록이 실제 회원 표에 섞이고, 잘못된 코드가 운영 데이터에 닿을 수 있다. Preview에는 **Neon 브랜치 DB**를 만들어 연결한다(**결정됨**, 아직 만들지 않음). 운영 데이터가 복사되므로 회원 정보가 없는 방식이 가능한지 먼저 본다. **[확인 필요]**
+4. **DB**: 지금은 로컬, Preview, 운영이 같은 DB다. 시험 기록이 실제 회원 표에 섞이고, 잘못된 코드가 운영 데이터에 닿을 수 있다. Preview에는 **Neon 브랜치 DB**(`preview-phase12`)를 연결한다(**결정됨**, 만들었고 Vercel에는 아직 연결하지 않음). 표 구조만 복사하는 방식(Schema only)으로 만들어 회원 정보는 없다.
 
 ## 환경 변수 (이름만)
 
@@ -336,13 +336,20 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 |`service/index.ts`|실제 로그인과 DB 연결|
 |`app/api/creative/status`, `app/api/creative/jobs/[id]`|조회 전용 주소 2개. 꺼져 있으면 404|
 |`phase12.test.mjs`|무료 테스트|
+|`phase12Db.test.mjs`|실제 Postgres 시험. 평소에는 건너뜀|
 
 - 유료 작업을 접수하는 `POST /api/creative/jobs`는 fal과 함께 PR 2에서 연다. 지금은 켜도 비용이 드는 주소가 없다.
 - 상태는 `reserved`, `submitted`, `succeeded`, `failed`(비용이 든 실패), `cancelled`(비용 없는 실패, 횟수를 돌려줌), `unknown`(결과를 모름, 예약액 유지)이다. 마무리 중 상태는 PR 2에서 더한다.
 - 30분 넘게 끝나지 않은 작업은 새 작업을 막지 않는다. 예약액은 그날 예산에 남는다.
 - 보관 5개를 넘으면 새 포스터를 저장한 뒤 **가장 오래된 완성작부터** 지운다(**결정됨**). PR 2 화면에서 만들기 전에 미리 알린다.
 - 삭제는 저장한 환경에서만 한다. Preview가 운영 파일을 "지웠다"고 잘못 적지 않는다.
-- **확인하지 못한 것**: 테스트는 메모리 장부와 가짜 응답을 썼다. 예약 SQL의 문장과 순서는 확인했지만 실제 Postgres에서 실행하지는 않았다. Preview를 켜기 전에 Neon 브랜치에서 문법과 동시 요청 10건을 확인한다.
+- **실제 Postgres 시험** (Neon 브랜치 `preview-phase12`, 표 구조만 복사, PostgreSQL 18): 9건 통과, 4번 반복해 같은 결과였다. 코드는 고칠 것이 없었다.
+  - 같은 요청 번호 10개 동시: 예약 1건
+  - 한 사람의 서로 다른 요청 10개 동시: 1건만 예약, 9건은 "이미 진행 중". 앞 작업이 끝날 때마다 계속 다시 시도해도 하루 3건에서 멈춤
+  - 12명 동시: 8건만 예약되어 합계가 정확히 $2.00
+  - 정산, 취소, 결과 모름, 남의 작업 차단, 한국 시간 하루 경계, 만료 조회 확인
+  - 잠금을 일부러 빼면 횟수와 예산 시험이 실패한다. 시험이 문제를 잡아내는 것을 확인했다.
+  - 실행 방법은 `phase12Db.test.mjs` 맨 위에 있다. 운영과 호스트가 같거나 실제 회원이 있는 DB면 쓰기 전에 멈춘다. 시험 기록은 끝나면 지운다.
 - 로컬의 `DATABASE_URL`은 운영 DB다. **내 PC에서 `CLICK_CREATIVE_MODE`를 켜지 않는다.** 시험하려면 먼저 주소를 Neon 브랜치로 바꾼다.
 
 ## PR 2. 생성과 PNG 저장 (유료 1회)
@@ -406,7 +413,7 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 |이미지 저장소|새 Private Blob 저장소를 만든다|
 |Preview DB|Neon 브랜치 DB를 만들어 분리한다|
 
-횟수와 예산은 환경 변수로 넣는다. 값이 없을 때의 코드 기본값은 그대로 0(차단)이다. 저장소와 DB는 아직 만들지 않았다.
+횟수와 예산은 환경 변수로 넣는다. 값이 없을 때의 코드 기본값은 그대로 0(차단)이다. 시험용 DB는 만들었고 저장소는 아직 만들지 않았다.
 
 ## 남은 결정
 
@@ -425,4 +432,4 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 - 직접 읽은 것: `HANDOFF.md`, `INTEGRATION.md`, `PHASE9.md`~`PHASE11.md`, `V2.md`, 개발 로드맵의 Phase 12, Gemini 연구 채택 기준, Phase 12 작업 지시, 관련 코드와 저장된 실행 기록.
 - 시간은 저장 파일의 시각, 비용은 `usage.json`에서 읽었다. 분리 시간은 1회 기록이다.
 - 2026-12-24에 확인한 공식 문서: [Vercel 함수 제한](https://vercel.com/docs/functions/limitations), [Private Blob](https://vercel.com/docs/vercel-blob/private-storage), [Blob 한도](https://vercel.com/docs/vercel-blob/usage-and-pricing), [예약 작업](https://vercel.com/docs/cron-jobs/usage-and-pricing), [환경 변수](https://vercel.com/docs/environment-variables), [fal 대기열](https://fal.ai/docs/model-apis/model-endpoints/queue), [fal 보관](https://fal.ai/docs/documentation/model-apis/media-expiration), [Auth.js Preview](https://authjs.dev/getting-started/deployment)
-- 확인하지 못한 것: 실제 환경 변수, Blob 사용량, 카카오 등록 주소, Preview 접근 보호, Neon 브랜치 가능 여부, Vercel에서의 이미지 처리 속도
+- 확인하지 못한 것: 실제 환경 변수, Blob 사용량, 카카오 등록 주소, Preview 접근 보호, Vercel에서의 이미지 처리 속도
