@@ -4,13 +4,13 @@
 
 |단계|상태|
 |---|---|
-|조사와 설계|이 문서|
-|PR 1 서버 안전장치|시작 전|
+|조사와 설계|완료 (이 문서)|
+|PR 1 서버 안전장치|코드와 무료 테스트 완료. 실제 Postgres 동시 요청 시험은 Neon 브랜치에서 할 일로 남음|
 |PR 2 생성과 PNG 저장|시작 전|
 |PR 3 분리, 객체 수정, 저장·복원|시작 전|
 |PR 4 진입점, 화면 마감, 시연|시작 전|
 
-기준은 main `16fabdd`(Phase 11까지 합침). 이번에는 문서만 썼다. 코드, DB, 환경 변수, Vercel 설정은 바꾸지 않았고 유료 호출과 운영 DB 조회도 하지 않았다. Vercel·Neon·카카오의 실제 설정 화면은 보지 않았으므로 **[확인 필요]**로 표시했다.
+기준은 main `16fabdd`(Phase 11까지 합침). 설계와 PR 1까지 DB 구조, 환경 변수, Vercel 설정은 바꾸지 않았고 유료 호출과 운영 DB 조회·쓰기도 하지 않았다. Vercel·Neon·카카오의 실제 설정 화면은 보지 않았으므로 **[확인 필요]**로 표시했다.
 
 ## 핵심 결정 요약
 
@@ -288,7 +288,7 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 |---|---|---|
 |`CLICK_CREATIVE_MODE`|예|스위치. 기본 꺼짐|
 |`CLICK_CREATIVE_ALLOWED_USERS`|예|허용할 카카오 회원번호. 기본 없음|
-|`CLICK_CREATIVE_DAILY_GENERATE`, `_SPLIT`, `_TEXT`|예|1인 하루 횟수. 기본 0|
+|`CLICK_CREATIVE_DAILY_GENERATE`, `CLICK_CREATIVE_DAILY_SPLIT`, `CLICK_CREATIVE_DAILY_TEXT`|예|1인 하루 횟수. 기본 0|
 |`CLICK_CREATIVE_DAILY_USD`|예|하루 전체 예산. 기본 0|
 |`CLICK_CREATIVE_BLOB_TOKEN`|예|새 Private 저장소|
 |`CRON_SECRET`|예 (운영)|정리 작업 보호|
@@ -317,12 +317,33 @@ main에 합치면 바로 운영에 배포되므로 **꺼진 상태에서 기존 
 ## PR 1. 서버 안전장치 (유료 0회)
 
 - 내용: 스위치, 허용 계정, 예약 장부, Private 저장 도구, 정리 함수, `status` 주소
-- 공용·다른 담당: `lib/db/index.ts`에 트랜잭션 함수 추가, `package.json`에 `sharp` 명시
+- 공용·다른 담당: `lib/db/index.ts`에 트랜잭션 함수 추가. `package.json`의 `sharp` 명시는 실제로 쓰는 PR 2로 미룸
 - 완료 조건
   - 설정이 하나라도 없으면 유료 경로가 닫힌다.
   - 같은 요청 10개가 동시에 와도 예약은 1건이고, 예산을 1원도 넘겨 예약하지 않는다.
   - 다른 사람의 작업은 404다.
 - 무료 검증: 가짜 DB·저장소 단위 테스트. **동시 요청은 실제 Postgres에서만 확인되므로** Neon 브랜치나 내 PC의 시험용 Postgres를 쓴다. 운영 DB로 시험하지 않는다.
+
+### PR 1에서 만든 것
+
+|파일|역할|
+|---|---|
+|`service/settings.ts`|스위치, 허용 계정, 횟수·예산, 연결 준비 확인|
+|`service/costs.ts`|작업별 예약액. 기존 `lib/ai/creative/costs.ts`는 개발 화면의 안내 금액이라 따로 둠|
+|`service/ledger.ts`|`ai_usage` 장부. 예약, 조회, 정산|
+|`service/service.ts`|3-2의 확인 순서, `start`(예약 후 호출 1회), `finish`(정산)|
+|`service/storage.ts`|Private 저장, 7일·5개 정리. **아직 연결하지 않음**|
+|`service/index.ts`|실제 로그인과 DB 연결|
+|`app/api/creative/status`, `app/api/creative/jobs/[id]`|조회 전용 주소 2개. 꺼져 있으면 404|
+|`phase12.test.mjs`|무료 테스트|
+
+- 유료 작업을 접수하는 `POST /api/creative/jobs`는 fal과 함께 PR 2에서 연다. 지금은 켜도 비용이 드는 주소가 없다.
+- 상태는 `reserved`, `submitted`, `succeeded`, `failed`(비용이 든 실패), `cancelled`(비용 없는 실패, 횟수를 돌려줌), `unknown`(결과를 모름, 예약액 유지)이다. 마무리 중 상태는 PR 2에서 더한다.
+- 30분 넘게 끝나지 않은 작업은 새 작업을 막지 않는다. 예약액은 그날 예산에 남는다.
+- 보관 5개를 넘으면 새 포스터를 저장한 뒤 **가장 오래된 완성작부터** 지운다. PR 2 화면에서 미리 알려야 한다.
+- 삭제는 저장한 환경에서만 한다. Preview가 운영 파일을 "지웠다"고 잘못 적지 않는다.
+- **확인하지 못한 것**: 테스트는 메모리 장부와 가짜 응답을 썼다. 예약 SQL의 문장과 순서는 확인했지만 실제 Postgres에서 실행하지는 않았다. Preview를 켜기 전에 Neon 브랜치에서 문법과 동시 요청 10건을 확인한다.
+- 로컬의 `DATABASE_URL`은 운영 DB다. **내 PC에서 `CLICK_CREATIVE_MODE`를 켜지 않는다.** 시험하려면 먼저 주소를 Neon 브랜치로 바꾼다.
 
 ## PR 2. 생성과 PNG 저장 (유료 1회)
 
