@@ -38,6 +38,7 @@ const progress: Record<string, string> = {
   "Helium 디자인 기획": "구도와 글자 배치를 기획하고 있어요",
   "기획 검증": "메뉴 정보를 확인하고 있어요",
   "Nano Banana 3 이미지 생성": "포스터를 만들고 있어요",
+  "가격 크기·대비 확인": "가격이 잘 보이는지 확인하고 있어요",
   "수정 영역 확인": "선택한 영역을 확인하고 있어요",
   "Nano Banana 3 부분 수정": "선택한 부분을 수정하고 있어요",
   "편집 검증": "수정 결과를 확인하고 있어요",
@@ -704,6 +705,19 @@ export default function PosterPreview({
                     ? "어디를 바꿀까요?"
                     : "문구와 상품을 확인해 주세요"}
               </h1>
+              {(visible.price?.status === "warn" ||
+                visible.price?.status === "human") && (
+                <div className={s.warning} role="status">
+                  <b>
+                    {visible.price.status === "warn"
+                      ? "가격이 잘 안 보일 수 있어요"
+                      : "가격은 직접 확인해 주세요"}
+                  </b>
+                  {visible.price.messages.map((text) => (
+                    <div key={text}>{text}</div>
+                  ))}
+                </div>
+              )}
               {(draft || history.length > 1) && (
                 <button
                   className={s.secondary}

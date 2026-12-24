@@ -49,6 +49,8 @@ export type Frame = {
   validation?: { changedOutsideMaskPixelCount: number }
   // 있으면 가격 영역 수정(경로 B) 결과입니다. 독립 객체가 아닙니다.
   report?: import("./TextPanel").TextReport
+  // 완성된 그림에서 잰 가격 크기·대비 검사 (Phase 11D)
+  price?: { status: "pass" | "warn" | "human" | "none"; messages: string[] }
   url: string
 }
 
