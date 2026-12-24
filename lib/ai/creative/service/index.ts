@@ -4,14 +4,16 @@ import { sql, transaction } from "@/lib/db"
 import { createGenerator } from "./generate"
 import { createLedger } from "./ledger"
 import { createCreativeService } from "./service"
-import { createStorage } from "./storage"
+import { createMemory, createStorage } from "./storage"
 
 export { toFileResponse, toResponse } from "./service"
+
+const memory = createMemory()
 
 export const creativeService = createCreativeService({
   env: process.env,
   userId: async () => (await auth())?.user?.id,
   ledger: (environment) => createLedger({ sql, transaction }, environment),
-  storage: () => createStorage(process.env),
+  storage: () => createStorage(process.env, undefined, memory),
   generator: (storage) => createGenerator({ falKey: process.env.FAL_KEY ?? "", storage }),
 })
