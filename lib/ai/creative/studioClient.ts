@@ -11,6 +11,8 @@ export type Job = {
   parentId: string | null
   createdAt: string
   message?: string
+  /** 저장한 편집본의 번호. null 이면 편집하지 않음, 없으면 아직 확인하지 못함 */
+  edited?: string | null
 }
 export type Quota = { limit: number; remaining: number; budgetLeft: boolean }
 export type Usage = Record<Kind, Quota>
@@ -41,6 +43,9 @@ export function blockedBy(quota?: Quota) {
 }
 
 export const file = (id: string, name: string) => `${api}/files/${id}/${name}`
+
+/** 저장한 편집본 그림. 그 사이 편집 내용이 바뀌었으면 서버가 거절합니다. */
+export const editedFile = (id: string, key: string, type: "png" | "webp") => file(id, `edited.${type}?v=${key}`)
 
 export class Refused extends Error {}
 

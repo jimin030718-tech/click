@@ -284,6 +284,10 @@ export default function ObjectCanvas({
     )
   })
   const locked = busy || !!candidate || compare
+  // 서버가 원본과 비교해 정한 앞뒤 순서. 저장한 배치는 사용자가 누를 때만 바꿉니다.
+  const rank = (p: Part) => service?.originals.findIndex((item) => item.id === p.id) ?? 0
+  const ordered = [...parts].sort((a, b) => rank(a) - rank(b))
+  const outOfOrder = ordered.some((p, i) => p !== parts[i])
   function remember() {
     version.current++
     stack((list) => [...list.slice(-29), parts])
@@ -620,6 +624,16 @@ export default function ObjectCanvas({
                     />
                   </label>
                 </fieldset>
+              )}
+              {service && outOfOrder && (
+                <div className={s.widen}>
+                  <p className={s.help}>
+                    조각의 앞뒤 순서가 원본과 달라요. 순서만 원본처럼 맞추고 위치, 크기, 새 글자는 그대로 둘 수 있어요.
+                  </p>
+                  <button className={s.secondary} disabled={locked} onClick={() => commit(ordered)}>
+                    앞뒤 순서를 원본처럼
+                  </button>
+                </div>
               )}
               {exposed.map(([id, item]) => (
                 <div key={id} className={s.warning} role="status">

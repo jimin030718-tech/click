@@ -192,3 +192,9 @@
 .done{padding:14px 16px;border-radius:12px;background:#eef6f2;color:#155645;margin-top:16px;font-size:15px;line-height:1.6}
 .root .erase{width:100%;color:#943617;font-size:14px;font-weight:600}
 .finish{margin-top:20px;border-top:1px solid var(--stroke);padding-top:12px}
+.tag{position:absolute;top:14px;left:14px;background:#232e37ef;color:white;border-radius:10px;font-size:14px;font-weight:650;padding:7px 13px;pointer-events:none}
+.root .versions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.root .versions button{min-height:46px;justify-content:center;background:#f1f4f3;border-radius:10px;font-size:15px}
+.root .versions button[aria-pressed=true]{background:var(--accent);color:white}
+.blank{display:grid;place-items:center;padding:24px;text-align:center;line-height:1.6;color:var(--sub);min-height:clamp(320px,52svh,600px)}
+.blankThumb{display:grid;place-items:center;width:100%;aspect-ratio:3/4;padding:6px;border-radius:8px;background:#e6e7e5;font-size:12px;line-height:1.5}

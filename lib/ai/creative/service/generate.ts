@@ -1,11 +1,10 @@
 // 포스터 생성: 기획(Helium) → 검사 → fal 대기열 접수, 그리고 완료된 결과 마무리. ⚠️ 서버 코드에서만 import 하세요.
 //
 // 유료 호출은 submit 안에서만, 기획 1회와 이미지 1회입니다. 마무리는 몇 번을 다시 해도 비용이 들지 않습니다.
-import sharp from "sharp"
 import { downloadFalResult, FalResultDownloadError } from "@/lib/ai/downloadFalResult"
 import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
-import { editSteps } from "./edit"
+import { editSteps, posterPreview } from "./edit"
 import type { CreativeInput } from "./input"
 import { ACTIVE_MS, CLAIM_MS, type Job, type Ledger } from "./ledger"
 import { CreativeJobError, type Outcome, type Reason } from "./service"
@@ -41,7 +40,7 @@ export function createGenerator({
     const width = poster.readUInt32BE(16)
     const height = poster.readUInt32BE(20)
     if (Math.abs(width / height - 0.75) > 0.025 || width * height > 6_000_000 || height < 1500) return "image"
-    const preview = await sharp(poster).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 86 }).toBuffer()
+    const preview = await posterPreview(poster)
     // 저장 도중 멈춘 작업을 이어받으면 같은 그림을 다시 쓰므로 덮어써도 됩니다.
     await storage.save(job.project, "poster.png", poster, { replace: true })
     await storage.save(job.project, "preview.webp", preview, { replace: true })

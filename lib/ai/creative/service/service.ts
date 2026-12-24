@@ -6,7 +6,9 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import sharp from "sharp"
 import { isTrustedAiOrigin } from "@/lib/ai/aiRequest"
 import { CREATIVE_KINDS, RESERVE_USD, type CreativeKind } from "./costs"
-import { agreeText, checkText, readEdit, readLayers, readSavedScene, saveScene } from "./edit"
+import {
+  agreeText, checkText, openEdited, previewEdited, readEdit, readLayers, readSavedScene, renderEdited, saveScene, settleOrder,
+} from "./edit"
 import type { Generator } from "./generate"
 import { InputError, readInput, readSmallJson } from "./input"
 import { ACTIVE_MS, isUnfinished, type Job, type JobStatus, type Ledger } from "./ledger"
@@ -24,6 +26,7 @@ const denied = {
   "key-reused": [409, "이미 다른 작업에 쓴 요청이에요. 새로 시작해 주세요."],
   busy: [409, "만들고 있는 포스터가 있어요."],
   working: [409, "이 포스터로 하고 있는 작업이 있어요. 끝난 뒤에 지워 주세요."],
+  changed: [409, "편집한 내용이 바뀌었어요. 포스터를 다시 열어 주세요."],
   secret: [401, "허용되지 않은 요청이에요."],
   limit: [429, "오늘 횟수를 모두 썼어요. 내일 다시 만들 수 있어요."],
   budget: [429, "오늘 준비한 제작량이 끝났어요. 내일 다시 만들 수 있어요."],
@@ -110,7 +113,7 @@ export type CreativeServices = {
 
 const OPEN: readonly JobStatus[] = ["reserved", "submitted", "finalizing", "unknown"]
 const FILES =
-  /^(poster\.png|preview\.webp|(part|reveal)-(background|decoration|product|title|price|logo)\.png|edit-\d{1,18}\.png)$/
+  /^(poster\.png|preview\.webp|(part|reveal)-(background|decoration|product|title|price|logo)\.png|edit-\d{1,18}\.png|edited\.(png|webp))$/
 
 /** 같은 포스터의 분리는 언제 눌러도 같은 요청 번호가 됩니다. 실패해서 다시 할 때만 번호가 바뀝니다. */
 function splitKey(project: string, attempt: number) {
@@ -152,6 +155,27 @@ export function createCreativeService({
     const poster = await ledger.get(user.id, id)
     if (!poster || !kept(poster)) return deny("not-found")
     return { ...user, storage, ledger, poster, generator: openGenerator(storage) }
+  }
+
+  /**
+   * 저장한 편집본의 번호. null 이면 편집하지 않은 포스터입니다.
+   * 확인하지 못하면 undefined 이고, 화면은 원본을 편집본처럼 보여 주면 안 됩니다.
+   */
+  async function editedKey(storage: CreativeStorage | null, job: Job) {
+    try {
+      return storage ? ((await openEdited(storage, job.project))?.key ?? null) : undefined
+    } catch {
+      console.error("creative service failed", { stage: "edited" })
+      return undefined
+    }
+  }
+
+  /** 읽는 사이에 포스터가 지워졌으면 방금 저장한 파일까지 다시 지웁니다. */
+  async function dropIfGone(ledger: Ledger, storage: CreativeStorage, owner: string, poster: Job) {
+    const still = await ledger.get(owner, poster.id)
+    if (still && kept(still)) return false
+    await storage.remove(poster.project)
+    return true
   }
 
   async function quotas(user: { id: string; settings: ReturnType<typeof readSettings> }, ledger: Ledger) {
@@ -208,12 +232,19 @@ export function createCreativeService({
         if (!isReady(env)) return { ok: true as const, available: false as const }
         const ledger = openLedger(user.environment)
         const [{ usage, active }, projects] = await Promise.all([quotas(user, ledger), ledger.projects(user.id)])
+        const storage = openStorage()
+        const posters = await Promise.all(
+          projects.filter(kept).slice(0, KEEP_PROJECTS).map(async (job) => ({
+            ...publicJob(job, now()),
+            edited: await editedKey(storage, job),
+          })),
+        )
         return {
           ok: true as const,
           available: true as const,
           usage,
           active,
-          posters: projects.filter(kept).slice(0, KEEP_PROJECTS).map((job) => publicJob(job, now())),
+          posters,
           keep: { count: KEEP_PROJECTS, days: KEEP_MS / 86_400_000 },
         }
       }),
@@ -351,7 +382,17 @@ export function createCreativeService({
           ),
         ])
         if (!layers) return deny("not-found")
-        const { width, height, parts, reveal } = layers
+        // 예전에 나눈 포스터는 처음 열 때 조각 순서를 원본과 맞춥니다. 못 해도 편집은 할 수 있습니다.
+        let settled = layers
+        if (!layers.ordered) {
+          try {
+            settled = await settleOrder(storage, poster.project, layers)
+            if (await dropIfGone(ledger, storage, opened.id, poster)) return deny("not-found")
+          } catch {
+            console.error("creative service failed", { stage: "order" })
+          }
+        }
+        const { width, height, parts, reveal } = settled
         return {
           ok: true as const,
           usage,
@@ -416,8 +457,31 @@ export function createCreativeService({
         if (!/^\d{1,18}$/.test(id) || !FILES.test(name)) return deny("not-found")
         const storage = openStorage()
         if (!env.DATABASE_URL || !storage) return deny("not-ready")
-        const job = await openLedger(user.environment).get(user.id, id)
-        const file = job && kept(job) ? await storage.read(job.project, name) : null
+        const ledger = openLedger(user.environment)
+        const job = await ledger.get(user.id, id)
+        if (!job || !kept(job)) return deny("not-found")
+        if (name === "edited.png" || name === "edited.webp") {
+          const edited = await openEdited(storage, job.project)
+          // 화면에서 본 편집본과 다른 그림을 주지 않습니다.
+          if (!edited || edited.key !== new URL(request.url).searchParams.get("v")) return deny("changed")
+          let image: Buffer
+          if (name === "edited.png") image = await renderEdited(storage, job.project, edited)
+          else {
+            const preview = await previewEdited(storage, job.project, edited)
+            if (preview.fresh && (await dropIfGone(ledger, storage, user.id, job))) return deny("not-found")
+            image = preview.image
+          }
+          return {
+            ok: true as const,
+            file: {
+              stream: new Blob([new Uint8Array(image)]).stream(),
+              contentType: name === "edited.png" ? "image/png" : "image/webp",
+              size: image.length,
+            },
+            name,
+          }
+        }
+        const file = await storage.read(job.project, name)
         return file ? { ok: true as const, file, name } : deny("not-found")
       }),
 

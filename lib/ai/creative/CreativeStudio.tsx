@@ -3,8 +3,9 @@
 // 허용된 계정에게만 보이는 실제 AI 포스터 화면: 입력 → 진행 → 결과 → PNG 저장
 import { useCallback, useEffect, useRef, useState } from "react"
 import CreativeEditor from "./CreativeEditor"
-import { Icon, PosterCanvas } from "./PosterCanvas"
-import { blockedBy, call, file, POLL_MS, Refused, stages as allStages, type Job, type Usage } from "./studioClient"
+import CreativeResult, { PosterThumb } from "./CreativeResult"
+import { Icon } from "./PosterCanvas"
+import { blockedBy, call, POLL_MS, Refused, stages as allStages, type Job, type Usage } from "./studioClient"
 import s from "./poster.module.css"
 
 type Status = {
@@ -105,7 +106,7 @@ export default function CreativeStudio() {
   const [job, setJob] = useState<Job>() // 기다리는 작업
   const [poster, setPoster] = useState<Job>() // 보고 있는 결과
   const [editing, setEditing] = useState(false)
-  const [checked, setChecked] = useState(false)
+  const [checking, setChecking] = useState(false) // 편집본이 있는지 확인하는 중
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -115,7 +116,6 @@ export default function CreativeStudio() {
   const requestKey = useRef("")
   const pending = useRef(false)
   const alert = useRef<HTMLDivElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
 
   const refresh = useCallback(async () => {
     const next = await call<Status>("/status")
@@ -150,10 +150,23 @@ export default function CreativeStudio() {
   function open(done: Job) {
     setPoster(done)
     setEditing(false)
-    setChecked(false)
     setError("")
     setNotice("")
     window.scrollTo(0, 0)
+  }
+
+  // 편집본이 있는지 서버에 다시 묻습니다. 답을 받기 전에는 원본을 편집본처럼 보여 주지 않습니다.
+  async function recheck(target: Job) {
+    setChecking(true)
+    setPoster({ ...target, edited: undefined })
+    try {
+      const found = (await refresh()).posters?.find((item) => item.id === target.id)
+      if (found) setPoster((now) => (now?.id === target.id ? found : now))
+    } catch {
+      // 화면이 "불러오지 못했어요"와 다시 확인 버튼을 보여 줍니다.
+    } finally {
+      setChecking(false)
+    }
   }
 
   async function remove(target: Job) {
@@ -196,7 +209,7 @@ export default function CreativeStudio() {
           setJob(next)
         } else {
           setJob(undefined)
-          if (next.status === "succeeded") open(next)
+          if (next.status === "succeeded") open({ ...next, edited: null })
           else setError(next.message || "포스터를 만들지 못했어요.")
           refresh().catch(() => {})
           return
@@ -224,9 +237,6 @@ export default function CreativeStudio() {
   useEffect(() => {
     if (notice) alert.current?.scrollIntoView({ block: "nearest" })
   }, [notice])
-  useEffect(() => {
-    if (poster) heading.current?.focus({ preventScroll: true })
-  }, [poster])
   useEffect(() => {
     requestKey.current = ""
   }, [memo, copy, photo, logo])
@@ -302,7 +312,7 @@ export default function CreativeStudio() {
           poster={poster}
           close={() => {
             open(poster)
-            refresh().catch(() => {})
+            recheck(poster)
           }}
         />
       </main>
@@ -323,65 +333,31 @@ export default function CreativeStudio() {
             새로 만들기
           </button>
         </header>
-        <div
-          className={s.work}
-          onErrorCapture={() => {
+        <CreativeResult
+          key={poster.id + (poster.edited ?? "")}
+          poster={poster}
+          checking={checking}
+          recheck={() => recheck(poster)}
+          edit={() => {
+            setEditing(true)
+            window.scrollTo(0, 0)
+          }}
+          lost={() => {
             setPoster(undefined)
             setError("포스터를 불러오지 못했어요. 보관 기간이 지났을 수 있어요.")
           }}
         >
-          <PosterCanvas
-            key={poster.id}
-            frame={{ id: poster.id, width: 3, height: 4, url: file(poster.id, "preview.webp") }}
-            change={() => {}}
-            locked
-            comparing={false}
-            canSelect={false}
-          />
-          <section className={s.panel}>
-            <p className={s.kicker}>완성된 포스터</p>
-            <h1 ref={heading} tabIndex={-1}>
-              글자를 확인해 주세요
-            </h1>
+          <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
+          {keep && (
             <p className={s.help}>
-              AI가 그린 글자는 틀릴 수 있어요. 포스터를 확대해서 상품명과 가격이 맞는지 꼭 확인해 주세요.
+              {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
             </p>
-            <label className={s.agree}>
-              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-              상품명과 가격을 직접 확인했어요.
-            </label>
-            {checked ? (
-              <a className={s.primary} href={file(poster.id, "poster.png") + "?download=1"} download="CLICK-poster.png">
-                <Icon name="download" />
-                PNG 저장
-              </a>
-            ) : (
-              <button className={s.primary} disabled>
-                <Icon name="download" />
-                PNG 저장
-              </button>
-            )}
-            <button
-              className={s.secondary}
-              onClick={() => {
-                setEditing(true)
-                window.scrollTo(0, 0)
-              }}
-            >
-              편집하기
-            </button>
-            <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
-            {keep && (
-              <p className={s.help}>
-                {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
-              </p>
-            )}
-            <button className={s.erase} disabled={removing} onClick={() => remove(poster)}>
-              {removing ? "지우는 중" : "이 포스터 지우기"}
-            </button>
-            {feedback}
-          </section>
-        </div>
+          )}
+          <button className={s.erase} disabled={removing} onClick={() => remove(poster)}>
+            {removing ? "지우는 중" : "이 포스터 지우기"}
+          </button>
+          {feedback}
+        </CreativeResult>
       </main>
     )
 
@@ -483,9 +459,12 @@ export default function CreativeStudio() {
               <ul>
                 {posters.map((item) => (
                   <li key={item.id}>
-                    <button type="button" onClick={() => open(item)} aria-label={day(item.createdAt) + " 포스터 보기"}>
-                      <img src={file(item.id, "preview.webp")} alt="" loading="lazy" />
-                      <span>{day(item.createdAt)}</span>
+                    <button type="button" onClick={() => open(item)} aria-label={day(item.createdAt) + (item.edited ? " 편집본" : " 포스터") + " 보기"}>
+                      <PosterThumb key={item.edited ?? ""} poster={item} />
+                      <span>
+                        {day(item.createdAt)}
+                        {item.edited && <b> · 편집본</b>}
+                      </span>
                     </button>
                     <button
                       type="button"

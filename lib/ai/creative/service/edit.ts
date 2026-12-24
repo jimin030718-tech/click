@@ -7,14 +7,19 @@
 //   part-이름.png, reveal-이름.png, layers.json   분리 결과
 //   edit-작업번호.png, .json, -request.json       글자 수정 결과와 접수할 때의 배치
 //   scene.json                                    편집 상태
+//   edited.json                                   편집본 미리보기와, 어떤 편집 상태의 그림인지
+import { createHash } from "node:crypto"
+import sharp from "sharp"
 import { posterParts, separatePoster, type SeparatedPart } from "../posterParts.mjs"
 import {
   chooseBox, editable, ensureOnlyInside, inspectReveal, inspectText, parseScene, placeText, readScene, textInput,
   textPrompt, type Box, type EditBase, type TextEditImage, type TextId, type Verdict, type Wide,
 } from "../textEdit.mjs"
+import { renderScene } from "../textProof.mjs"
 import { imageRequest, separateRequest, StudioError } from "../transport.mjs"
 import { QueueRejected, type createFalQueue } from "./falQueue"
 import { InputError } from "./input"
+import { arrangeLikePoster } from "./layerOrder"
 import type { Job } from "./ledger"
 import { CreativeJobError, type Reason } from "./service"
 import { readAll, type CreativeStorage } from "./storage"
@@ -24,7 +29,10 @@ export type Layers = {
   version: 1
   width: number
   height: number
+  /** 뒤에서 앞으로 놓이는 순서 */
   parts: StoredPart[]
+  /** 원본과 비교해 순서를 정했는지. 예전에 나눈 포스터에는 없음 */
+  ordered?: true
   /** 객체를 뺀 자리의 검사 결과. image 면 reveal-이름.png 가 있음 */
   reveal: Record<string, { name: string; verdict: Verdict; image: boolean }>
 }
@@ -159,6 +167,74 @@ export async function saveScene(storage: CreativeStorage, project: string, layer
   await storage.save(project, "scene.json", JSON.stringify({ version, parts: states }), { replace: true })
 }
 
+/**
+ * 예전에 나눈 포스터의 조각 순서를 한 번만 원본과 비교해 정합니다. 무료이고 조각 그림과 편집 상태는 바꾸지 않습니다.
+ * 이미 정했으면 받은 그대로 돌려줍니다.
+ */
+export async function settleOrder(storage: CreativeStorage, project: string, layers: Layers): Promise<Layers> {
+  if (layers.ordered) return layers
+  const [poster, sources] = await Promise.all([
+    need(storage, project, "poster.png"),
+    Promise.all(layers.parts.map((part) => need(storage, project, `part-${part.id}.png`))),
+  ])
+  const parts = await arrangeLikePoster(
+    poster,
+    layers.parts.map((part, i) => ({ ...part, src: uri(sources[i]) })),
+    layers.width,
+    layers.height,
+  )
+  const settled: Layers = { ...layers, parts: parts.map(({ src: _src, ...part }) => part), ordered: true }
+  await storage.save(project, "layers.json", JSON.stringify(settled), { replace: true })
+  return settled
+}
+
+type SceneState = Pick<StoredPart, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible"> & { edit?: string }
+// 그리는 방법을 바꾸면 올립니다. 저장해 둔 미리보기를 다시 만듭니다.
+const RENDER_VERSION = 1
+
+/** 저장한 편집본. 편집하지 않았거나 처음 상태로 되돌렸으면 null, 확인하지 못하면 오류입니다. */
+export async function openEdited(storage: CreativeStorage, project: string) {
+  const scene = (await readSavedScene(storage, project)) as { version: number; parts: SceneState[] } | null
+  if (!scene) return null
+  const layers = await readLayers(storage, project)
+  if (!layers) throw new Error("saved file missing")
+  const untouched =
+    scene.parts.length === layers.parts.length &&
+    layers.parts.every((part, i) => {
+      const now = scene.parts[i]
+      return (
+        now.id === part.id && now.visible && now.edit === undefined && now.size === 100 && now.opacity === 1 &&
+        !now.dx && !now.dy && now.angle % 360 === 0
+      )
+    })
+  if (untouched) return null
+  const key = createHash("sha256").update(JSON.stringify([RENDER_VERSION, scene.parts])).digest("hex").slice(0, 16)
+  return { key, scene, layers }
+}
+export type Edited = NonNullable<Awaited<ReturnType<typeof openEdited>>>
+
+/** 편집 화면의 PNG 저장과 같은 크기, 같은 규칙으로 편집본을 그립니다. */
+export async function renderEdited(storage: CreativeStorage, project: string, { scene, layers }: Edited) {
+  const text = JSON.stringify(scene)
+  const base = await openBase(storage, project, layers, text, false)
+  return (await renderScene(parseScene(base, text).parts as SeparatedPart[], layers.width, layers.height)).image
+}
+
+/** 편집본 미리보기. 같은 편집 상태로 만들어 둔 것이 있으면 다시 그리지 않습니다. fresh: 새로 저장했는지 */
+export async function previewEdited(storage: CreativeStorage, project: string, edited: Edited) {
+  const saved = await readJson<{ key: string; webp: string }>(storage, project, "edited.json").catch(() => null)
+  if (saved?.key === edited.key) return { image: Buffer.from(saved.webp, "base64"), fresh: false }
+  const image = await posterPreview(await renderEdited(storage, project, edited))
+  // 그림과 번호를 한 파일에 담아, 다른 편집 상태의 그림이 섞이지 않게 합니다.
+  await storage.save(
+    project, "edited.json", JSON.stringify({ version: 1, key: edited.key, webp: image.toString("base64") }), { replace: true },
+  )
+  return { image, fresh: true }
+}
+
+export const posterPreview = (poster: Buffer) =>
+  sharp(poster).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 86 }).toBuffer()
+
 export function editSteps({
   queue,
   storage,
@@ -230,6 +306,8 @@ export function editSteps({
       const base = { ...poster, layerWidth: 0, layerHeight: 0 }
       try {
         parts = await separatePoster(null, base, {}, () => {}, files)
+        // 순서를 못 정해도 받은 순서로 쓸 수 있으므로 비용이 든 결과를 버리지 않습니다.
+        parts = await arrangeLikePoster(poster.data, parts, base.layerWidth, base.layerHeight).catch(() => parts)
         reveal = await inspectReveal({ ...base, parts })
       } catch {
         return "split" // 재합성이 원본과 다르거나 투명도가 맞지 않음
@@ -246,6 +324,7 @@ export function editSteps({
         version: 1,
         width: base.layerWidth,
         height: base.layerHeight,
+        ordered: true,
         parts: parts.map(({ src: _src, ...part }) => part),
         reveal: Object.fromEntries(
           Object.entries(reveal).map(([id, { name, verdict, image }]) => [id, { name, verdict, image: Boolean(image) }]),
