@@ -1,15 +1,16 @@
 ﻿"use client"
 // EditorCanvas uses its final-template image slot handles for isolated PNGs.
 // Only final-template hit testing is active. No source-photo slots are exposed.
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { EditorCanvas } from "@/components/editor/EditorCanvas"
 import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { Frame, Rect } from "./PosterCanvas"
 import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPanel"
 import type { Layer } from "./editorBridge"
+import { inkContrast, inkShare, priceNotes, type PriceLook } from "./priceLook"
 import s from "./poster.module.css"
 
-type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & {
+export type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & {
   src: string
   name: string
   angle: number
@@ -19,10 +20,30 @@ type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & 
   // 적용한 글자 수정의 서버 번호
   edit?: string
 }
-type Reveal = Record<
+export type Reveal = Record<
   string,
   { name: string; verdict: "clear" | "suspected" | "unknown"; image?: string }
 >
+
+export type MadeEdit = Edit & { part: string; report: TextReport }
+/** 배포 화면(CreativeEditor)이 넘기는 서버 연결. 없으면 개발용 화면입니다. */
+export type EditService = {
+  originals: Part[]
+  /** 마지막에 저장한 배치 */
+  parts: Part[]
+  reveal: Reveal
+  /** 이미 만들어 둔 새 글자 */
+  edits: MadeEdit[]
+  stage: string
+  left: number
+  blocked: string
+  check: (fields: Record<string, string>) => Promise<object>
+  change: (fields: Record<string, string>) => Promise<MadeEdit>
+  /** 새로고침 전에 접수한 글자 작업 */
+  resume?: () => Promise<MadeEdit>
+  save: (scene: string, leaving: boolean) => Promise<void>
+}
+const SAVE_DELAY = 5000
 
 async function request(
   frame: Frame,
@@ -49,15 +70,20 @@ async function request(
   return event
 }
 
-async function download(parts: Part[], frame: Frame) {
+async function loadImage(src: string) {
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  return img
+}
+
+async function paint(parts: Part[], width: number, height: number, load = loadImage) {
   const c = document.createElement("canvas")
-  c.width = frame.width
-  c.height = frame.height
+  c.width = width
+  c.height = height
   const ctx = c.getContext("2d")!
   for (const p of parts.filter((p) => p.visible)) {
-    const img = new Image()
-    img.src = p.src
-    await img.decode()
+    const img = await load(p.src)
     ctx.save()
     ctx.translate(
       (p.x + p.w / 2 + p.dx / 100) * c.width,
@@ -82,6 +108,28 @@ async function download(parts: Part[], frame: Frame) {
     )
     ctx.restore()
   }
+  return c
+}
+
+/** 지금 배치에서 가격이 얼마나 크고 또렷한지 */
+async function measurePrice(parts: Part[], frame: Frame, load: typeof loadImage): Promise<PriceLook> {
+  const price = parts.find((p) => p.id === "price")!
+  const pixels = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height)
+  const width = 1000
+  const height = Math.round((width * frame.height) / frame.width)
+  const flat = { ...price, x: 0, y: 0, w: 1, h: 1, dx: 0, dy: 0, angle: 0, size: 100, opacity: 1 }
+  const [alone, under, whole] = await Promise.all([
+    paint([price], width, height, load),
+    paint(parts.filter((p) => p !== price), width, height, load),
+    paint([flat], 600, 200, load),
+  ])
+  const share = inkShare(pixels(whole))
+  const contrast = inkContrast(pixels(alone), pixels(under))
+  return share === null || contrast === null ? null : { width: share * price.w * price.size, contrast }
+}
+
+async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") {
+  const c = await paint(parts, frame.width, frame.height)
   const a = document.createElement("a")
   const blob = await new Promise<Blob>((resolve, reject) =>
     c.toBlob(
@@ -90,7 +138,7 @@ async function download(parts: Part[], frame: Frame) {
     ),
   )
   a.href = URL.createObjectURL(blob)
-  a.download = "CLICK-layers.png"
+  a.download = name
   document.body.append(a)
   a.click()
   a.remove()
@@ -102,13 +150,15 @@ export default function ObjectCanvas({
   close,
   replay,
   onRegion,
+  service,
 }: {
   frame: Frame
   close: () => void
   replay: boolean
-  onRegion: (price: string, rect: Rect) => void
+  onRegion?: (price: string, rect: Rect) => void
+  service?: EditService
 }) {
-  const [parts, set] = useState<Part[]>([]),
+  const [parts, set] = useState<Part[]>(service?.parts ?? []),
     [selected, select] = useState("product")
   const [undo, stack] = useState<Part[][]>([]),
     [compare, toggle] = useState(false)
@@ -120,12 +170,90 @@ export default function ObjectCanvas({
     [candidate, preview] = useState("")
   const [report, setReport] = useState<TextReport>(),
     [edit, setEdit] = useState<Edit>(),
-    [reveal, setReveal] = useState<Reveal>({}),
+    [reveal, setReveal] = useState<Reveal>(service?.reveal ?? {}),
     [showBefore, peek] = useState(false),
     [checked, check] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  // 휴대폰을 돌리는 등 포스터 크기가 바뀌면 다시 그려 선택 상자를 맞춥니다.
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    const observer = new ResizeObserver(() => redraw((n) => n + 1))
+    observer.observe(root.current!)
+    return () => observer.disconnect()
+  }, [])
   // 저장되는 scene이 어느 시점의 화면인지 구분하는 작업 버전
   const version = useRef(0)
+  const [proofread, setProofread] = useState(false),
+    [saving, setSaving] = useState<"" | "wait" | "done" | "failed">("")
+  // 저장할 최신 배치와 마지막으로 저장한 배치. 저장은 한 번에 하나씩 차례로 합니다.
+  const current = useRef(parts),
+    stored = useRef(parts),
+    queue = useRef(Promise.resolve()),
+    server = useRef(service)
+  current.current = parts
+  server.current = service
+  const sceneOf = (list: Part[]) =>
+    JSON.stringify({
+      version: version.current,
+      parts: list.map(({ id, dx, dy, size, angle, opacity, visible, edit }) => ({
+        id,
+        dx,
+        dy,
+        size,
+        angle,
+        opacity,
+        visible,
+        edit,
+      })),
+    })
+  function store(leaving = false) {
+    const run = async () => {
+      const list = current.current
+      if (!server.current || list === stored.current) return
+      try {
+        await server.current.save(sceneOf(list), leaving)
+        stored.current = list
+        if (current.current === list) setSaving("done")
+      } catch {
+        setSaving("failed")
+      }
+    }
+    // 화면을 떠날 때는 기다릴 수 없어 바로 보냅니다.
+    return leaving ? run() : (queue.current = queue.current.then(run))
+  }
+  const keep = useRef(store)
+  keep.current = store
+  useEffect(() => {
+    if (!server.current || parts === stored.current) return
+    setSaving("wait")
+    const timer = setTimeout(() => keep.current(), SAVE_DELAY)
+    return () => clearTimeout(timer)
+  }, [parts])
+  useEffect(() => {
+    if (!server.current) return
+    const leave = () => {
+      if (document.visibilityState === "hidden") keep.current(true)
+    }
+    document.addEventListener("visibilitychange", leave)
+    return () => document.removeEventListener("visibilitychange", leave)
+  }, [])
+  function propose(made: MadeEdit) {
+    select(made.part)
+    preview(made.src)
+    setEdit(made)
+    setReport(made.report)
+  }
+  const resumed = useRef(false)
+  useEffect(() => {
+    const resume = server.current?.resume
+    if (!resume || resumed.current) return
+    resumed.current = true
+    wait(true)
+    resume()
+      .then(propose)
+      .catch((e) => fail(e instanceof Error ? e.message : "새 글자를 확인하지 못했어요."))
+      .finally(() => wait(false))
+  }, [])
   function choose(id: string) {
     if (
       id !==
@@ -156,6 +284,10 @@ export default function ObjectCanvas({
     )
   })
   const locked = busy || !!candidate || compare
+  // 서버가 원본과 비교해 정한 앞뒤 순서. 저장한 배치는 사용자가 누를 때만 바꿉니다.
+  const rank = (p: Part) => service?.originals.findIndex((item) => item.id === p.id) ?? 0
+  const ordered = [...parts].sort((a, b) => rank(a) - rank(b))
+  const outOfOrder = ordered.some((p, i) => p !== parts[i])
   function remember() {
     version.current++
     stack((list) => [...list.slice(-29), parts])
@@ -279,6 +411,9 @@ export default function ObjectCanvas({
                 alt={p.name}
                 src={p.src}
                 draggable={false}
+                onError={() => {
+                  if (service) fail("그림 조각을 불러오지 못했어요. 새로고침해 주세요.")
+                }}
                 data-logo-slot={
                   p.id ===
                   "background"
@@ -304,6 +439,32 @@ export default function ObjectCanvas({
       </div>
     ),
   }
+  // 옮기거나 크기를 바꾸거나 새 글자를 넣을 때마다 잠시 뒤 다시 잽니다. 받은 그림은 다시 내려받지 않습니다.
+  const [priceNote, setPriceNote] = useState<string[]>([])
+  const images = useRef(new Map<string, Promise<HTMLImageElement>>())
+  const shown = useRef(display)
+  shown.current = display
+  const measurable = !!service
+  useEffect(() => {
+    if (!measurable) return
+    let stopped = false
+    const load = (src: string) => {
+      const found = images.current.get(src) ?? loadImage(src)
+      images.current.set(src, found)
+      found.catch(() => images.current.delete(src))
+      return found
+    }
+    const timer = setTimeout(async () => {
+      const list = shown.current
+      const price = list.find((p) => p.id === "price")
+      const notes = price?.visible ? priceNotes(await measurePrice(list, frame, load).catch(() => null)) : []
+      if (!stopped) setPriceNote(notes)
+    }, 500)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [measurable, parts, candidate, showBefore, edit, frame.width, frame.height]) // eslint-disable-line react-hooks/exhaustive-deps
   type Entry = NonNullable<DesignFlowState["final"]>
   const template: Pick<Entry["template"], "canvas" | "imageSlots"> = {
     canvas: { x: 0, y: 0, width: frame.width, height: frame.height },
@@ -315,7 +476,18 @@ export default function ObjectCanvas({
       <header className={s.bar}>
         <button
           disabled={busy}
-          onClick={() => {
+          onClick={async () => {
+            if (service) {
+              wait(true)
+              await store()
+              wait(false)
+              if (
+                stored.current === current.current ||
+                window.confirm("마지막 변경을 저장하지 못했어요. 그래도 나갈까요?")
+              )
+                close()
+              return
+            }
             if (
               !undo.length ||
               window.confirm(
@@ -325,7 +497,7 @@ export default function ObjectCanvas({
               close()
           }}
         >
-          ← 원본 보기
+          {service ? "← 결과로" : "← 원본 보기"}
         </button>
         <div>
           <button
@@ -364,7 +536,21 @@ export default function ObjectCanvas({
           </div>
         </div>
         <section className={s.panel}>
-          <h1>{parts.length ? "객체 편집" : "객체 분리"}</h1>
+          <h1>{service ? "포스터 편집" : parts.length ? "객체 편집" : "객체 분리"}</h1>
+          {service && (
+            <p className={s.help} role="status">
+              {saving === "wait"
+                ? "바꾼 내용을 곧 저장해요."
+                : saving === "done"
+                  ? "바꾼 내용을 저장했어요."
+                  : saving === "failed"
+                    ? "저장하지 못했어요. "
+                    : "바꾼 내용은 자동으로 저장돼요."}
+              {saving === "failed" && (
+                <button onClick={() => store()}>다시 저장</button>
+              )}
+            </p>
+          )}
           {!!parts.length && (
             <>
               <div className={s.tools9}>
@@ -439,6 +625,16 @@ export default function ObjectCanvas({
                   </label>
                 </fieldset>
               )}
+              {service && outOfOrder && (
+                <div className={s.widen}>
+                  <p className={s.help}>
+                    조각의 앞뒤 순서가 원본과 달라요. 순서만 원본처럼 맞추고 위치, 크기, 새 글자는 그대로 둘 수 있어요.
+                  </p>
+                  <button className={s.secondary} disabled={locked} onClick={() => commit(ordered)}>
+                    앞뒤 순서를 원본처럼
+                  </button>
+                </div>
+              )}
               {exposed.map(([id, item]) => (
                 <div key={id} className={s.warning} role="status">
                   <b>{item.name} 자리를 확인해 주세요.</b>{" "}
@@ -449,12 +645,20 @@ export default function ObjectCanvas({
                     <img
                       className={s.proof}
                       src={item.image}
-                      alt={item.name + " 객체를 뺀 자리"}
+                      alt={item.name + " 뺀 자리"}
                     />
                   )}
                 </div>
               ))}
-              {!locked && (
+              {!compare && priceNote.length > 0 && (
+                <div className={s.warning} role="status">
+                  <b>{priceNote[0]}</b>
+                  {priceNote.slice(1).map((note) => (
+                    <div key={note}>{note}</div>
+                  ))}
+                </div>
+              )}
+              {!locked && !service && (
                 <button
                   className={s.secondary}
                   onClick={() =>
@@ -471,9 +675,11 @@ export default function ObjectCanvas({
           {candidate ? (
             <>
               <p className={s.help}>
-                문구와 가격, 경계와 잔상을 직접 대조하세요.
+                {service
+                  ? "포스터에 새 글자를 넣어 봤어요. 글자와 주변이 자연스러운지 확인해 주세요."
+                  : "문구와 가격, 경계와 잔상을 직접 대조하세요."}
               </p>
-              {report && <TextReportView report={report} />}
+              {report && <TextReportView report={report} simple={!!service} />}
               <button
                 className={s.secondary}
                 aria-pressed={showBefore}
@@ -489,7 +695,9 @@ export default function ObjectCanvas({
                     checked={checked}
                     onChange={(e) => check(e.target.checked)}
                   />
-                  새 글자가 “{report.value}”와 같은지 눈으로 확인했습니다.
+                  {service
+                    ? `바뀐 ${selected === "price" ? "가격" : "상품명"}을 직접 확인했어요.`
+                    : `새 글자가 “${report.value}”와 같은지 눈으로 확인했습니다.`}
                 </label>
               )}
               <button
@@ -500,6 +708,7 @@ export default function ObjectCanvas({
                     src: candidate,
                     ...(edit && { ...edit.box, edit: edit.key }),
                   })
+                  setProofread(false)
                   settle()
                   write("")
                 }}
@@ -512,34 +721,51 @@ export default function ObjectCanvas({
             </>
           ) : active && (active.id === "price" || active.id === "title") ? (
             active.visible && (
+              <>
+              {service && !locked && (active.edit || service.edits.some((made) => made.part === active.id)) && (
+                <div className={s.tools9} role="group" aria-label="만들어 둔 글자">
+                  {active.edit && (
+                    <button
+                      onClick={() => {
+                        const { src, x, y, w, h } = service.originals.find((p) => p.id === active.id)!
+                        patch({ src, x, y, w, h, edit: undefined })
+                        setProofread(false)
+                      }}
+                    >
+                      원래 글자로
+                    </button>
+                  )}
+                  {service.edits
+                    .filter((made) => made.part === active.id && made.key !== active.edit)
+                    .map((made) => (
+                      <button key={made.key} onClick={() => propose(made)}>
+                        만들어 둔 “{made.report.value}” 보기
+                      </button>
+                    ))}
+                </div>
+              )}
               <TextPanel
                 key={active.id}
                 id={active.id}
                 locked={locked}
                 replay={replay}
-                send={(action, fields) =>
-                  request(frame, action, {
+                service={service}
+                send={async (action, fields) => {
+                  if (service && action === "textCheck") {
+                    const slot = { name: "", used: false, ready: !server.current!.blocked }
+                    const check = await service.check(fields)
+                    return { check: { ...check, saved: false, objectSlot: slot, regionSlot: slot } }
+                  }
+                  if (service) {
+                    const made = await service.change(fields)
+                    return { edit: { key: made.key, src: made.src, ...made.box }, report: made.report }
+                  }
+                  return request(frame, action, {
                     ...fields,
                     ...(replay ? { mode: "review", consent: "" } : {}),
                   })
-                }
-                scene={() =>
-                  JSON.stringify({
-                    version: version.current,
-                    parts: parts.map(
-                      ({ id, dx, dy, size, angle, opacity, visible, edit }) => ({
-                        id,
-                        dx,
-                        dy,
-                        size,
-                        angle,
-                        opacity,
-                        visible,
-                        edit,
-                      }),
-                    ),
-                  })
-                }
+                }}
+                scene={() => sceneOf(parts)}
                 onBusy={wait}
                 onError={fail}
                 onResult={(result, proof) => {
@@ -554,11 +780,13 @@ export default function ObjectCanvas({
                       "영역 수정은 원본 포스터에서 진행합니다. 지금까지의 객체 편집은 사라집니다. 이동할까요?",
                     )
                   )
-                    onRegion(price, rect)
+                    onRegion?.(price, rect)
                 }}
               />
+              </>
             )
           ) : (
+            !service &&
             (!parts.length ||
               (!replay &&
                 active?.visible &&
@@ -602,6 +830,50 @@ export default function ObjectCanvas({
                 </button>
               </fieldset>
             )
+          )}
+          {service && busy && service.stage && (
+            <div role="status" className={s.busy}>
+              <span>
+                {service.stage}
+                <br />
+                보통 1분 안에 끝나요. 화면을 닫아도 1시간 안에 돌아오면 이어서 볼 수 있어요.
+              </span>
+            </div>
+          )}
+          {service && !candidate && (
+            <div className={s.finish}>
+              <label className={s.agree}>
+                <input
+                  type="checkbox"
+                  disabled={locked}
+                  checked={proofread}
+                  onChange={(e) => setProofread(e.target.checked)}
+                />
+                상품명과 가격을 직접 확인했어요.
+              </label>
+              <button
+                className={s.primary}
+                disabled={locked || !proofread}
+                onClick={() =>
+                  download(parts, frame, "CLICK-poster.png").catch(() =>
+                    fail("PNG를 만들지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."),
+                  )
+                }
+              >
+                PNG 저장
+              </button>
+              <button
+                className={s.secondary}
+                disabled={locked}
+                onClick={() => {
+                  commit(service.originals)
+                  select("product")
+                  setProofread(false)
+                }}
+              >
+                처음 상태로 되돌리기
+              </button>
+            </div>
           )}
           {notice && <p className={s.help}>{notice}</p>}
           {error && (

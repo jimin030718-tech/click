@@ -1,8 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { useState, type ReactNode } from "react"
 
-export function NewDesignPage({ onBrowse }: { onBrowse: () => void }) {
+/** children: 형식 고르기 위에 넣을 카드 (AI 포스터 입구) */
+export function NewDesignPage({ children }: { children?: ReactNode }) {
+  const router = useRouter()
   const [format, setFormat] = useState("portrait")
 
   return (
@@ -12,6 +15,7 @@ export function NewDesignPage({ onBrowse }: { onBrowse: () => void }) {
         <h1>어떤 포스터를 만들까요?</h1>
         <p>사용할 곳에 맞는 크기를 선택하고 디자인을 시작해보세요.</p>
       </section>
+      {children}
       <section className="format-panel">
         <div className="format-options">
           <button
@@ -46,7 +50,7 @@ export function NewDesignPage({ onBrowse }: { onBrowse: () => void }) {
         </div>
         <div className="format-footer">
           <p>선택한 형식에 잘 맞는 템플릿을 보여드릴게요.</p>
-          <button type="button" onClick={onBrowse}>
+          <button type="button" onClick={() => router.push("/", { scroll: false })}>
             템플릿 선택하기 <span>→</span>
           </button>
         </div>

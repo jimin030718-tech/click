@@ -1,6 +1,6 @@
 // AI 포스터 결과를 Private Blob 저장소에 두는 도우미. ⚠️ 서버 코드에서만 import 하세요.
 //
-// 아직 어디에도 연결하지 않았습니다(PR 2에서 사용). CLICK_CREATIVE_BLOB_TOKEN 이 없으면 null 을 돌려줍니다.
+// CLICK_CREATIVE_BLOB_READ_WRITE_TOKEN 이 없으면 null 을 돌려줍니다. 기존 Public 저장소의 토큰은 쓰지 않습니다.
 // 주소를 화면에 주지 않고, 서버가 주인을 확인한 뒤 내용을 전달해야 합니다.
 import { del, get, list, put } from "@vercel/blob"
 import type { Job, Ledger } from "./ledger"
@@ -55,17 +55,23 @@ export function createStorage(env: Env, blob: typeof sdk = sdk) {
   }
 }
 
+/** 저장한 파일을 통째로 읽습니다. 없으면 null */
+export async function readAll(storage: Pick<CreativeStorage, "read">, project: string, name: string) {
+  const file = await storage.read(project, name)
+  return file && Buffer.from(await new Response(file.stream).arrayBuffer())
+}
+
 export type CreativeStorage = NonNullable<ReturnType<typeof createStorage>>
 
-/** 7일이 지났거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
+/** 7일이 지났거나, 주인이 지웠거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
 export function projectsToRemove(projects: Job[], now: number) {
   const kept = projects
-    .filter((job) => job.status === "succeeded")
+    .filter((job) => job.status === "succeeded" && !job.hidden)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, KEEP_PROJECTS)
   return projects.filter(
     (job) =>
-      now - job.createdAt > KEEP_MS + GRACE_MS || (job.status === "succeeded" && !kept.includes(job)),
+      job.hidden || now - job.createdAt > KEEP_MS + GRACE_MS || (job.status === "succeeded" && !kept.includes(job)),
   )
 }
 
@@ -84,4 +90,24 @@ export async function cleanUp(ledger: Ledger, storage: CreativeStorage, userId: 
     console.error("creative cleanup failed", { removed })
   }
   return removed
+}
+
+/**
+ * 하루 1번 도는 정리. 한 폴더를 못 지워도 나머지는 계속 지우고, 못 지운 것은 다음 날 다시 합니다.
+ * 같은 때 두 번 불려도 이미 지운 폴더를 다시 지울 뿐이라 문제없습니다.
+ */
+export async function cleanAll(ledger: Ledger, storage: CreativeStorage, deadline = Date.now() + 40_000) {
+  let removed = 0
+  let failed = 0
+  for (const job of await ledger.expired(KEEP_MS + GRACE_MS, 300)) {
+    if (Date.now() > deadline) break
+    try {
+      await storage.remove(job.project)
+      await ledger.markPurged(job.id)
+      removed++
+    } catch {
+      failed++
+    }
+  }
+  return { removed, failed }
 }

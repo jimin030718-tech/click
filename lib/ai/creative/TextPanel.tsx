@@ -57,7 +57,7 @@ const copy = {
   },
 }
 
-export function TextReportView({ report }: { report: TextReport }) {
+export function TextReportView({ report, simple = false }: { report: TextReport; simple?: boolean }) {
   return (
     <ul className={s.report}>
       <li>
@@ -65,12 +65,16 @@ export function TextReportView({ report }: { report: TextReport }) {
         {report.value}
       </li>
       <li>
-        글자 자리 밖에서 바뀐 픽셀: {report.changedOutside.toLocaleString()}개
+        {simple
+          ? "글자 자리 밖은 하나도 바뀌지 않았어요."
+          : `글자 자리 밖에서 바뀐 픽셀: ${report.changedOutside.toLocaleString()}개`}
       </li>
-      <li>
-        글자 인식: {report.text.message}
-        {report.text.text && " (읽은 글자: " + report.text.text + ")"}
-      </li>
+      {!simple && (
+        <li>
+          글자 인식: {report.text.message}
+          {report.text.text && " (읽은 글자: " + report.text.text + ")"}
+        </li>
+      )}
       {report.warnings.map((warning) => (
         <li key={warning}>{warning}</li>
       ))}
@@ -89,6 +93,7 @@ export default function TextPanel({
   onError,
   onResult,
   onRegion,
+  service,
 }: {
   id: "price" | "title"
   send: Send
@@ -99,6 +104,8 @@ export default function TextPanel({
   onError: (message: string) => void
   onResult: (edit: Edit, report: TextReport) => void
   onRegion: (price: string, rect: Rect) => void
+  // 배포 화면이면 남은 횟수와 할 수 없는 이유를 받습니다.
+  service?: { left: number; blocked: string }
 }) {
   const words = copy[id]
   const [value, write] = useState(""),
@@ -178,15 +185,17 @@ export default function TextPanel({
           disabled={!value.trim()}
           onClick={() => call(inspect)}
         >
-          무료 사전 검사 · 예상 비용 보기
+          {service ? "바꾸기 전에 미리 확인하기" : "무료 사전 검사 · 예상 비용 보기"}
         </button>
       ) : (
         <>
           <p className={s.help}>
-            <b>{words.object}</b> · {check.previous && check.previous + " → "}
+            <b>{service ? words.label : words.object}</b> · {check.previous && check.previous + " → "}
             {check.value}
             <br />
-            {free
+            {service
+              ? service.blocked || "오늘 " + service.left + "번 더 바꿀 수 있어요."
+              : free
               ? "저장된 결과가 있어 추가 비용이 없습니다."
               : "예상 비용 " +
                 editCosts[id].label +
@@ -222,7 +231,7 @@ export default function TextPanel({
               </p>
               {wide.outside && (
                 <p className={s.warning}>
-                  넓힌 상자가 포스터 밖으로 나가서 쓸 수 없어요. 객체를 옮기거나
+                  넓힌 상자가 포스터 밖으로 나가서 쓸 수 없어요. 글자를 옮기거나
                   줄인 뒤 다시 검사해 주세요.
                 </p>
               )}
@@ -236,7 +245,7 @@ export default function TextPanel({
                 </p>
               )}
               {!wide.outside && !wide.overlaps.length && (
-                <p className={s.help}>다른 객체나 포스터 밖과 겹치지 않아요.</p>
+                <p className={s.help}>다른 그림이나 포스터 밖과 겹치지 않아요.</p>
               )}
               {possible && (
                 <>
@@ -281,7 +290,9 @@ export default function TextPanel({
                 checked={consent}
                 onChange={(e) => agree(e.target.checked)}
               />
-              글자 이미지의 fal 전송, 로컬 저장과 유료 수정 1회에 동의합니다.
+              {service
+                ? "글자 그림을 외부 AI 서비스(fal)로 보내고, 오늘 글자 바꾸기 1번을 쓰는 것에 동의해요."
+                : "글자 이미지의 fal 전송, 로컬 저장과 유료 수정 1회에 동의합니다."}
             </label>
           )}
           {possible ? (
@@ -294,7 +305,7 @@ export default function TextPanel({
             >
               {free ? "저장된 결과 다시 검사" : words.run}
             </button>
-          ) : (
+          ) : service ? null : (
             <p className={s.help}>
               {replay
                 ? "이 글자로 저장된 결과가 없습니다."

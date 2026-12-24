@@ -61,6 +61,7 @@ export function PosterCanvas({
   locked,
   comparing,
   canSelect,
+  label,
 }: {
   frame: Frame
   box?: Rect
@@ -68,6 +69,8 @@ export function PosterCanvas({
   locked: boolean
   comparing: boolean
   canSelect: boolean
+  /** 그림 위에 늘 보이는 이름표 */
+  label?: string
 }) {
   const [zoom, setZoom] = useState(1),
     [drawing, setDrawing] = useState(false)
@@ -204,6 +207,7 @@ export function PosterCanvas({
           {active ? "바꿀 부분을 드래그하세요" : "원본 보는 중"}
         </span>
       )}
+      {label && <span className={s.tag}>{label}</span>}
       <div className={s.tools}>
         <button
           aria-label="축소"

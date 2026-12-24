@@ -9,10 +9,11 @@ import type { CreativeKind } from "./costs"
 import type { CreativeEnvironment } from "./settings"
 
 // reserved  비용만 예약함          submitted 공급자가 접수함
+// finalizing 결과를 받아 저장하는 중 (한 요청만 맡음)
 // succeeded 완료                   failed    비용이 든 실패
 // cancelled 비용 없이 취소(횟수·예산을 돌려줌)
 // unknown   결과를 모름. 돈이 들었을 수 있어 예약액을 유지함
-export type JobStatus = "reserved" | "submitted" | "succeeded" | "failed" | "cancelled" | "unknown"
+export type JobStatus = "reserved" | "submitted" | "finalizing" | "succeeded" | "failed" | "cancelled" | "unknown"
 
 export type JobDetail = {
   v: 1
@@ -26,7 +27,15 @@ export type JobDetail = {
   /** 처음 생성한 작업의 번호. 생성 작업이면 null */
   parent: string | null
   providerId: string | null
+  /** 이미지보다 먼저 쓴 기획 비용. 마지막에 이미지 비용과 더합니다. */
+  planUsd?: number | null
+  /** 실패 이유의 짧은 이름. 사용자가 적은 내용은 넣지 않습니다. */
+  reason?: string
+  /** 마무리를 맡은 시각(초) */
+  claimedAt?: number
   purged?: true
+  /** 주인이 지운 포스터. 파일까지 지워지면 purged 도 붙습니다. */
+  hidden?: true
 }
 
 export type Job = JobDetail & { id: string; kind: CreativeKind; createdAt: number }
@@ -46,7 +55,12 @@ export type ReserveResult =
   | { result: "reserved" | "duplicate"; job: Job }
   | { result: "busy" | "limit" | "budget" }
 
-export type Usage = { used: Record<CreativeKind, number>; spentUsd: number; active: Job | null }
+export type Usage = {
+  used: Record<CreativeKind, number>
+  spentUsd: number
+  /** 아직 끝나지 않은 최근 작업. 오래 멈춘 작업도 마저 확인할 수 있게 포함합니다. */
+  active: Job | null
+}
 
 export type Ledger = {
   reserve(input: ReserveInput): Promise<ReserveResult>
@@ -58,11 +72,17 @@ export type Ledger = {
     userId: string,
     id: string,
     from: readonly JobStatus[],
-    patch: Partial<Pick<JobDetail, "status" | "costUsd" | "providerId">>,
+    patch: Partial<Pick<JobDetail, "status" | "costUsd" | "providerId" | "planUsd" | "reason">>,
   ): Promise<boolean>
+  /** 마무리를 혼자 맡습니다. 이미 맡은 요청이 있으면 false, 그 요청이 3분 넘게 멈췄으면 이어받습니다. */
+  claim(userId: string, id: string): Promise<boolean>
+  /** 이 포스터로 시작한 분리와 글자 수정 (최신순) */
+  children(userId: string, parentId: string): Promise<Job[]>
   /** 이 사람의 지우지 않은 작업 폴더 (최신순) */
   projects(userId: string): Promise<Job[]>
-  /** 보관 기간이 지난 작업 폴더 (모든 사람, 오래된 순) */
+  /** 주인이 지웁니다. 이 포스터로 진행 중인 작업이 있거나 내 포스터가 아니면 false */
+  hide(userId: string, id: string): Promise<boolean>
+  /** 보관 기간이 지났거나 주인이 지웠는데 파일이 남은 작업 폴더 (모든 사람, 오래된 순) */
   expired(olderThanMs: number, limit: number): Promise<Job[]>
   markPurged(id: string): Promise<void>
 }
@@ -70,6 +90,10 @@ export type Ledger = {
 /** 이 시간이 지나도 안 끝난 작업은 새 작업을 막지 않습니다. 예약액은 그대로 남습니다. */
 export const ACTIVE_MS = 30 * 60 * 1000
 const ACTIVE_SECONDS = ACTIVE_MS / 1000
+export const CLAIM_MS = 3 * 60 * 1000
+const CLAIM_SECONDS = CLAIM_MS / 1000
+export const isUnfinished = (status: JobStatus) =>
+  status === "reserved" || status === "submitted" || status === "finalizing"
 // 같은 잠금을 쓰는 예약끼리만 한 줄로 섭니다. (숫자는 이 기능 전용 임의 값)
 const LOCK_ID = 1212202612
 
@@ -112,7 +136,7 @@ export function createLedger(
         SELECT
           count(*) FILTER (WHERE kakao_id = ${userId} AND d->>'key' = ${key}) AS same_key,
           count(*) FILTER (WHERE kakao_id = ${userId}
-            AND d->>'status' IN ('reserved', 'submitted')
+            AND d->>'status' IN ('reserved', 'submitted', 'finalizing')
             AND created_at > now() - make_interval(secs => ${ACTIVE_SECONDS}::int)) AS active,
           count(*) FILTER (WHERE kakao_id = ${userId} AND feature = ${feature}
             AND today AND d->>'status' <> 'cancelled') AS used,
@@ -142,7 +166,9 @@ export function createLedger(
           RETURNING id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at`,
         // ④ 예약하지 못했을 때 이유를 알려 주기 위한 값
         tx`
-          SELECT f.active::int AS active, f.used::int AS used FROM (${facts(tx)}) f`,
+          SELECT f.active::int AS active, f.used::int AS used,
+            (f.spent + ${reserveUsd}::numeric > ${budgetUsd}::numeric)::int AS over
+          FROM (${facts(tx)}) f`,
         tx`
           SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
           FROM ai_usage
@@ -155,7 +181,9 @@ export function createLedger(
       if (existing[0]) return { result: "duplicate", job: toJob(existing[0]) }
       if (Number(state[0].active) > 0) return { result: "busy" }
       if (Number(state[0].used) >= dailyLimit) return { result: "limit" }
-      return { result: "budget" }
+      if (Number(state[0].over) > 0) return { result: "budget" }
+      // ③과 ④ 사이에 앞 작업이 막 끝난 경우. 막힌 이유는 진행 중인 작업이었습니다.
+      return { result: "busy" }
     },
 
     async get(userId, id) {
@@ -180,8 +208,7 @@ export function createLedger(
           WHERE d->>'status' <> 'cancelled'`,
         tx`
           SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at,
-            created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS today,
-            created_at > now() - make_interval(secs => ${ACTIVE_SECONDS}::int) AS recent
+            created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS today
           FROM ai_usage
           WHERE kakao_id = ${userId}
             AND feature IN ('creative-generate', 'creative-split', 'creative-text')
@@ -193,7 +220,7 @@ export function createLedger(
       for (const row of mine) {
         const job = toJob(row)
         if (row.today && job.status !== "cancelled") used[job.kind]++
-        if (row.recent && (job.status === "reserved" || job.status === "submitted")) active ??= job
+        if (isUnfinished(job.status)) active ??= job
       }
       return { used, spentUsd: Number(totals[0].spent), active }
     },
@@ -210,6 +237,33 @@ export function createLedger(
       return rows.length === 1
     },
 
+    async claim(userId, id) {
+      const rows = await sql`
+        UPDATE ai_usage SET detail = (detail::jsonb ||
+          jsonb_build_object('status', 'finalizing', 'claimedAt', floor(extract(epoch FROM now()))))::text
+        WHERE id = ${id}::bigint AND kakao_id = ${userId}
+          AND CASE WHEN feature LIKE 'creative-%'
+            THEN detail::jsonb->>'env' = ${environment}
+              AND (detail::jsonb->>'status' = 'submitted'
+                OR (detail::jsonb->>'status' = 'finalizing'
+                  AND (detail::jsonb->>'claimedAt')::numeric < extract(epoch FROM now()) - ${CLAIM_SECONDS}::int))
+            ELSE false END
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async children(userId, parentId) {
+      const rows = await sql`
+        SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
+        FROM ai_usage
+        WHERE kakao_id = ${userId}
+          AND CASE WHEN feature IN ('creative-split', 'creative-text')
+            THEN detail::jsonb->>'env' = ${environment} AND detail::jsonb->>'parent' = ${parentId}
+            ELSE false END
+        ORDER BY id DESC`
+      return rows.map(toJob)
+    },
+
     async projects(userId) {
       const rows = await sql`
         SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
@@ -224,16 +278,42 @@ export function createLedger(
       return rows.map(toJob)
     },
 
+    async hide(userId, id) {
+      // 예약과 같은 잠금을 써서, 지우는 순간에 분리나 글자 수정이 새로 시작되지 않게 합니다.
+      const [, rows] = (await transaction((tx) => [
+        tx`SELECT pg_advisory_xact_lock(${LOCK_ID}::bigint)`,
+        tx`
+          UPDATE ai_usage SET detail = (detail::jsonb || '{"hidden":true}'::jsonb)::text
+          WHERE id = ${id}::bigint AND kakao_id = ${userId} AND feature = 'creative-generate'
+            AND CASE WHEN feature LIKE 'creative-%'
+              THEN detail::jsonb->>'env' = ${environment} AND detail::jsonb->>'status' = 'succeeded'
+              ELSE false END
+            AND NOT EXISTS (
+              SELECT 1 FROM ai_usage child
+              WHERE child.kakao_id = ${userId}
+                AND CASE WHEN child.feature IN ('creative-split', 'creative-text')
+                  THEN child.detail::jsonb->>'parent' = ${id}
+                    AND child.detail::jsonb->>'status' IN ('reserved', 'submitted', 'finalizing')
+                    AND (child.created_at > now() - make_interval(secs => ${ACTIVE_SECONDS}::int)
+                      OR (child.detail::jsonb->>'claimedAt')::numeric
+                        > extract(epoch FROM now()) - ${CLAIM_SECONDS}::int)
+                  ELSE false END)
+          RETURNING id`,
+      ])) as Row[][]
+      return rows.length === 1
+    },
+
     async expired(olderThanMs, limit) {
       const rows = await sql`
         SELECT id::text AS id, feature, detail, extract(epoch FROM created_at)::float8 AS at
         FROM ai_usage
         WHERE feature = 'creative-generate'
-          AND created_at < now() - make_interval(secs => ${Math.round(olderThanMs / 1000)}::int)
           AND CASE WHEN feature LIKE 'creative-%'
             THEN detail::jsonb->>'env' = ${environment}
               AND detail::jsonb->>'status' <> 'cancelled'
               AND detail::jsonb->'purged' IS NULL
+              AND (created_at < now() - make_interval(secs => ${Math.round(olderThanMs / 1000)}::int)
+                OR detail::jsonb->'hidden' IS NOT NULL)
             ELSE false END
         ORDER BY id LIMIT ${limit}::int`
       return rows.map(toJob)
