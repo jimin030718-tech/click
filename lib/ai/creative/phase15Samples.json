@@ -1,0 +1,114 @@
+{
+  "latte/B": {
+    "winner": 1,
+    "concepts": [
+      {
+        "idea": "Macro cross-section of a clear glass showing ruby strawberry compote colliding with swirling cold milk."
+      },
+      {
+        "idea": "Overhead flat-lay of sliced strawberries forming a radial starburst around a translucent glass rim."
+      },
+      {
+        "idea": "Cut-paper collage translating strawberry pulp, ice cubes, and milk ribbons into layered translucent vellum."
+      }
+    ],
+    "appeal": {
+      "light": "Strong rear backlighting glows through the red compote layer to prove transparency and freshness.",
+      "texture": "Visible crushed strawberry seeds, glossy glass condensation beads, and velvety milk ribbons contrast cleanly.",
+      "moment": "Frozen mid-pour instant as cold white milk plumes curl down into dense ruby fruit puree.",
+      "vessel": "Thin-walled cylindrical clear glass tumbler showing unbroken vertical layers from base to rim."
+    },
+    "design": {
+      "composition": "Eye-level straight-on viewpoint framing a tall clear glass slightly right of center. Tight crop captures the rim down to the dense strawberry base. Generous clean cream negative space occupies the left third for stacked Hangul typography. Front-edge condensation keeps the glass distinct against the softly blurred background.",
+      "lettering": "Custom rounded sans-serif Hangul with plump vertical stems and gently tapered terminals mirroring liquid droplets. Tight inner counters on 딸 and 떼 echo dense fruit pulp. Consistent syllable rhythm steps diagonally down the left negative space. Price numerals use crisp geometric monospaced forms for instant menu scanning.",
+      "palette": "Primary background uses soft alabaster cream (#FAF6F2) to echo chilled milk. Dominant subject features deep ruby strawberry (#C81D38) transitioning into blush pink swirls (#F29AA7). Crisp ink berry charcoal (#2B0B11) anchors all locked copy. Subtle glass rim highlights use cool ice white (#FFFFFF).",
+      "lighting": "Bright backlit studio lighting shines through the rear of the glass to illuminate internal strawberry translucency. Soft side fill preserves smooth gradients across the milk surface without harsh shadows. Specular rim highlights define the glass silhouette and water droplets.",
+      "graphics": "Minimalist menu graphic system with zero decorative clutter. A single hairline divider separates the drink name from the price badge. Subtle translucent pill shape behind the price echoes the rounded glass base.",
+      "hierarchy": "Title 생딸기라떼 dominates the upper left quadrant at large scale for distance legibility. Price 6500원 sits directly below inside a high-contrast berry charcoal pill (#2B0B11) with pure white numerals (#FFFFFF). The eye enters via the bright ruby swirl, jumps to the title, and lands immediately on the price."
+    }
+  },
+  "latte/C": {
+    "winner": 1,
+    "concepts": [
+      {
+        "idea": "Macro cross-section of the glass showing red strawberry pulp bleeding upward into cold white milk."
+      },
+      {
+        "idea": "Full silhouette of the iced cup suspended against a stark cream background with flat graphic color blocks echoing the internal layers."
+      },
+      {
+        "idea": "Overhead flat-lay of a clear cup with concentric ripples of red and white surrounded by wet condensation rings on a brushed steel surface."
+      }
+    ],
+    "appeal": {
+      "light": "Bright transmitted backlight reveals translucent ruby seeds and glowing pink gradients inside the milk.",
+      "texture": "Dense crushed fruit pulp contrasts against silky cold milk and beaded surface condensation.",
+      "moment": "Freshly poured milk actively cascades downward, creating delicate crimson plumes and swirling ribbons mid-mix.",
+      "vessel": "Thin-walled clear cylindrical glass with crisp vertical sides and a flat heavy base."
+    },
+    "design": {
+      "composition": "Eye-level macro crop framing the clear glass slightly left of center. The cup extends beyond the bottom edge while leaving clean upper-right negative space for typography. Depth is shallow so the inner glass wall and swirling red pulp stay tack sharp while the far background softens.",
+      "lettering": "Custom rounded sans-serif Hangul for '생딸기라떼' with slightly widened counters and bulbous terminals that mirror the curvature of the glass rim. Vertical stems remain crisp and sturdy while horizontal strokes taper slightly to evoke flowing liquid. Syllable rhythm stays tight and balanced across a single horizontal line.",
+      "palette": "Warm milk ivory (#F9F4EE) forms the primary bright backdrop and liquid top. Deep strawberry crimson (#B81D33) anchors the bottom fruit layer and price badge. Rich berry maroon (#4A0D16) serves as the high-contrast title ink. Soft blush pink (#E88C98) bridges the mixing zone.",
+      "lighting": "Strong diffused backlight passes directly through the glass to illuminate the translucent red pulp and suspended ice cubes. A subtle front-left fill light catches fine condensation droplets on the exterior surface without flattening the internal shadows.",
+      "graphics": "Minimal graphic intervention keeps focus on the liquid physics. A single sharp-edged rounded pill shape holds the price, echoing the curvature of the liquid meniscus. No decorative icons or extra borders are added.",
+      "hierarchy": "The massive strawberry glass occupies 65 percent of the frame as the primary visual anchor. The Hangul title sits clearly in the upper-right negative space as the secondary read. The price badge locks into the lower-right corner in a solid crimson pill for instant menu scanning."
+    }
+  },
+  "tteokbokki/B": {
+    "winner": 2,
+    "concepts": [
+      {
+        "idea": "Macro top-down close-up of glossy cylindrical rice cakes emerging from a vibrant red chili sauce pool, with bold Hangul lettering nestled into the negative space of the bowl's rim."
+      },
+      {
+        "idea": "A dynamic 45-degree action shot capturing a single plump rice cake lifted high on stainless steel chopsticks, trailing a thick ribbon of glossy red sauce over the steaming bowl below."
+      },
+      {
+        "idea": "A bold graphic split-screen where the left half features a flat-lay vector illustration of the street stall tray pattern, and the right half reveals the actual glistening tteokbokki photo."
+      }
+    ],
+    "appeal": {
+      "light": "Hard specular rim highlights skating across wet, sticky red sauce curves.",
+      "texture": "Dense, chewy, taut rice cake skin coated in a thick, bubbling glaze.",
+      "moment": "Mid-lift pull with a single heavy droplet stretching downward from the tip.",
+      "vessel": "Classic speckled green-and-cream melamine Korean street snack bowl with slight surface wear."
+    },
+    "design": {
+      "composition": "Low 45-degree hero angle cropped tightly on the steaming vessel in the lower center. A pair of metallic chopsticks enters diagonally from the upper right, lifting one plump rice cake above the rim. Generous dark negative space in the upper left holds the primary title, keeping the lifted food silhouette completely unobstructed.",
+      "lettering": "Heavy, chunky geometric Hangul with rounded outer corners and tight internal counters to echo the plump cylinder shape of the rice cakes. Horizontal strokes carry a slight upward tilt to inject street energy. The syllable rhythm is tightly packed into a single solid horizontal block.",
+      "palette": "Deep charcoal asphalt #1A1A1A forms the background ground to make the food pop. Fiery gochujang crimson #D9261C dominates the central subject. Bright signal yellow #FFD200 anchors the price badge, while crisp off-white #FFF8F0 provides maximum legibility for the title.",
+      "lighting": "Strong directional backlighting from the upper left carves out the translucent gloss on the sauce and catches rising wisps of steam. A crisp front-right fill light defines the chewy contours of the rice cakes without flattening the shadows.",
+      "graphics": "Minimal street-stall graphic language using a subtle halftone dot texture fading into the dark background. The price sits inside a bold, slightly skewed rectangular ticket shape that mimics a retro snack shop order slip.",
+      "hierarchy": "The eye hits the glistening lifted rice cake first, immediately reads the large off-white Hangul title in the upper left negative space, and finishes at the high-contrast yellow price badge tucked cleanly in the bottom right corner."
+    }
+  },
+  "tteokbokki/C": {
+    "winner": 1,
+    "concepts": [
+      {
+        "idea": "Macro perspective from the rim of a stainless street-food tray where one plump rice cake is lifted diagonally, creating radial line intervals expanding outward from the glossy center."
+      },
+      {
+        "idea": "Flat-lay top-down grid of tightly packed cylindrical rice cakes inside a square red tray with oversized hollow Hangul strokes revealing the glossy sauce inside the intersections."
+      },
+      {
+        "idea": "Side-profile cutout of a steaming paper cup of 떡볶이 with hand-brushed graphic steam plumes framing the copy on a stark cream wall."
+      }
+    ],
+    "appeal": {
+      "light": "Directional side-back key light catching wet, mirror-like specular glints across the thick red sauce glaze.",
+      "texture": "Dense, smooth, slightly elastic rice cake skin coated in a clinging, velvety-glossy chili sauce.",
+      "moment": "A single plump rice cake lifted mid-motion just clear of the mound with a taut strand of glossy sauce trailing beneath.",
+      "vessel": "Shallow brushed stainless-steel street-food tray with a subtle rim reflection and zero unrequested garnishes."
+    },
+    "design": {
+      "composition": "Shoot from a low 25-degree angle just above the tray rim. Crop tightly so the glossy mound of rice cakes fills the right two-thirds. Leave clean dark charcoal negative space across the upper-left and bottom-left for the locked copy. Layer one lifted rice cake slightly closer to the lens for crisp product depth.",
+      "lettering": "Set 떡볶이 in heavy geometric Hangul with rounded outer terminals that echo plump rice cakes. Keep internal counters tight and uniform so batchim strokes remain completely crisp and unmistakable. Modulate vertical strokes slightly thicker than horizontals for energetic street-sign rhythm.",
+      "palette": "Anchor the background in matte charcoal (#1A1A1A) so the glossy chili red sauce (#C8221A) and deep crimson shadows (#7A0F0B) ignite with appetite appeal. Render the title in warm cream (#FFF5E8) and the price in bright cream (#FFFFFF) inside a solid red pill (#C8221A) for instant storefront distance legibility. Use subtle warm stainless highlights (#D8D2CA) on the vessel rim.",
+      "lighting": "Position a hard warm key light from the upper right to carve crisp specular highlights along the wet sauce coating. Add a soft cool bounce from the left to separate the foreground rice cake silhouette from the charcoal ground. Keep shadows deep and rich underneath the overlapping cakes.",
+      "graphics": "Introduce thin radial speed lines in muted ember red (#8F1D18) emanating from the tray circumference, widening in interval as they travel outward toward the frame edges. Keep the graphic strokes strictly behind the product and copy so they never compete with the food surface or typography.",
+      "hierarchy": "Establish 떡볶이 as the dominant upper-left headline in warm cream (#FFF5E8) at high contrast against charcoal (#1A1A1A). Anchor 5500원 directly below in the bottom-left inside a crisp high-contrast dark charcoal pill (#111111) with white numerals (#FFFFFF) so the eye reads product name first and price immediately second."
+    }
+  }
+}
