@@ -10,6 +10,8 @@ import s from "./poster.module.css"
 
 type Status = {
   available: boolean
+  local?: boolean
+  audit?: boolean
   usage?: Usage
   active?: Job | null
   posters?: Job[]
@@ -347,7 +349,7 @@ export default function CreativeStudio() {
             setError("포스터를 불러오지 못했어요. 보관 기간이 지났을 수 있어요.")
           }}
         >
-          <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
+          <p className={s.help}>객체를 나누면 위치와 크기를 조절할 수 있어요.</p>
           {keep && (
             <p className={s.help}>
               {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
@@ -377,7 +379,7 @@ export default function CreativeStudio() {
               <br />
               홍보할까요<span>?</span>
             </h1>
-            <p className={s.intro}>메뉴와 가격, 원하는 분위기를 편하게 적어 주세요.</p>
+            <p className={s.intro}>메뉴만 적어도 돼요. 가격이나 행사 조건, 원하는 분위기가 있다면 함께 알려 주세요.</p>
             <div className={s.composer}>
               <textarea
                 aria-label="홍보할 내용"
@@ -416,6 +418,9 @@ export default function CreativeStudio() {
               </span>
             </label>
             <ul className={s.report} aria-label="자료 보관 안내">
+              {status?.local ? (
+                <li>이 PC에서 실제 AI를 호출해요. 결과와 작업 기록{status.audit ? ", 입력 내용, 기획안과 전송 문안" : ""}을 로컬에 저장해요. 파일 정리는 다음 생성이 끝날 때 진행돼요.</li>
+              ) : <>
               <li>홍보할 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 따로 저장하지 않아요.</li>
               <li>
                 포스터에 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
@@ -424,6 +429,7 @@ export default function CreativeStudio() {
                 완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
                 없고 자동으로 지워져요.
               </li>
+              </>}
               <li>보관 중인 포스터는 직접 지울 수 있어요. 나누거나 글자를 바꾸는 중이면 끝난 뒤에 지울 수 있어요.</li>
             </ul>
             {full && (

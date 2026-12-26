@@ -12,7 +12,7 @@ import {
 import type { Generator } from "./generate"
 import { InputError, readInput, readSmallJson } from "./input"
 import { ACTIVE_MS, isUnfinished, type Job, type JobStatus, type Ledger } from "./ledger"
-import { enabledEnvironment, isReady, readSettings, type CreativeEnvironment, type Env } from "./settings"
+import { enabledEnvironment, localEnabled, hasLedger, isReady, readSettings, type CreativeEnvironment, type Env } from "./settings"
 import { cleanAll, cleanUp, KEEP_MS, KEEP_PROJECTS, type CreativeStorage } from "./storage"
 
 const denied = {
@@ -44,7 +44,7 @@ const deny = (code: Code): Denied => ({ ok: false, code, status: denied[code][0]
 // 실패 이유별 안내. 장부에는 왼쪽의 짧은 이름만 남깁니다.
 const reasons = {
   copy: "상품명과 가격을 확인하지 못했어요. ‘포스터에 넣을 문구’에 한 줄씩 적어 주세요.",
-  plan: "이 내용으로는 디자인을 정하지 못했어요. 메뉴와 가격, 분위기를 조금 다르게 적어 주세요.",
+  plan: "이 내용으로는 디자인을 정하지 못했어요. 상품명과 행사 조건을 한 줄씩 적고, 분위기는 짧게 설명해 주세요. 이미지 생성 전 멈췄어요.",
   storage: "결과를 보관할 곳에 문제가 있어 그리기 전에 멈췄어요. 잠시 후 다시 시도해 주세요.",
   provider: "AI 서비스가 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.",
   rejected: "AI 서비스가 이 내용으로는 그릴 수 없다고 답했어요. 내용이나 사진을 바꿔 주세요.",
@@ -255,6 +255,7 @@ export function createCreativeService({
         return {
           ok: true as const,
           available: true as const,
+          ...(localEnabled(env) && { local: true, audit: env.CLICK_CREATIVE_LOCAL_AUDIT === "yes" }),
           usage,
           active,
           posters,
@@ -267,7 +268,7 @@ export function createCreativeService({
         const user = await enter(request)
         if (!user.ok) return user
         if (!/^\d{1,18}$/.test(id)) return deny("not-found")
-        if (!env.DATABASE_URL) return deny("not-ready")
+        if (!hasLedger(env)) return deny("not-ready")
         const ledger = openLedger(user.environment)
         const job = await ledger.get(user.id, id)
         if (!job) return deny("not-found")
@@ -298,7 +299,7 @@ export function createCreativeService({
         if (!user.ok) return user
         const storage = openStorage()
         if (!isReady(env) || !storage || !openGenerator) return deny("not-ready")
-        const input = await readInput(request)
+        const input = await readInput(request, env.CLICK_CREATIVE_ENGINE === "legacy")
         return service.start(request, { kind: "generate", key: input.key }, openGenerator(storage).submit(input))
       }),
 
@@ -456,7 +457,7 @@ export function createCreativeService({
         const given = request.headers.get("authorization") ?? ""
         if (secret.length < 16 || !timingSafeEqual(digest(given), digest("Bearer " + secret))) return deny("secret")
         const storage = openStorage()
-        if (!env.DATABASE_URL || !storage) return deny("not-ready")
+        if (!hasLedger(env) || !storage) return deny("not-ready")
         const result = await cleanAll(openLedger(environment), storage)
         console.info("creative cleanup", result)
         return result.failed ? deny("unavailable") : { ok: true as const, removed: result.removed }
@@ -472,7 +473,7 @@ export function createCreativeService({
         if (!user.ok) return user
         if (!/^\d{1,18}$/.test(id) || !FILES.test(name)) return deny("not-found")
         const storage = openStorage()
-        if (!env.DATABASE_URL || !storage) return deny("not-ready")
+        if (!hasLedger(env) || !storage) return deny("not-ready")
         const ledger = openLedger(user.environment)
         const job = await ledger.get(user.id, id)
         if (!job || !kept(job)) return deny("not-found")

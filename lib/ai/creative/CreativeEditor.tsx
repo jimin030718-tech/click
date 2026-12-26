@@ -211,8 +211,8 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
           {project && (
             <>
               <p className={s.help}>
-                포스터를 배경, 상품, 상품명, 가격으로 나눠요. 나눈 뒤에는 옮기기, 크기, 숨기기를 마음껏 할 수 있고
-                가격과 상품명도 바꿀 수 있어요.
+                배경, 상품, 글자를 나누면 각각 옮기거나 크기를 바꾸고 숨길 수 있어요.
+                상품명과 가격은 분리된 경우에만 다시 만들 수 있어요.
               </p>
               <p className={s.help}>한 포스터에 한 번만 하면 되고 보통 2~3분 걸려요. 지금 포스터는 그대로 남아요.</p>
               <label className={s.agree}>

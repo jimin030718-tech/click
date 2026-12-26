@@ -22,7 +22,7 @@ function folder(project: string) {
   return `creative/${project}/`
 }
 
-function locate(project: string, name: string) {
+export function locate(project: string, name: string) {
   const type = /^[a-z0-9-]{1,60}\.(png|webp|jpg|json)$/.exec(name)?.[1] as keyof typeof TYPES | undefined
   if (!type) throw new Error("잘못된 파일 이름이에요.")
   return { path: folder(project) + name, contentType: TYPES[type] }

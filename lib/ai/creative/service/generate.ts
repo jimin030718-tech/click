@@ -2,6 +2,7 @@
 //
 // 유료 호출은 submit 안에서만, 기획 1회와 이미지 1회입니다. 마무리는 몇 번을 다시 해도 비용이 들지 않습니다.
 import { downloadFalResult, FalResultDownloadError } from "@/lib/ai/downloadFalResult"
+import { liveCampaign } from "../liveCampaign.mjs"
 import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
 import { editSteps, posterPreview } from "./edit"
@@ -19,12 +20,16 @@ const add = (a: number | null | undefined, b: number | null) =>
   typeof a === "number" && typeof b === "number" ? Number((a + b).toFixed(9)) : null
 
 export function createGenerator({
+  engine = "legacy",
+  audit = false,
   falKey,
   storage,
   send = fetch,
   download = async (url: string) => (await downloadFalResult(url, { maxBytes: 12_000_000, timeoutMs: 25_000 })).bytes,
   now = Date.now,
 }: {
+  audit?: boolean
+  engine?: "legacy" | "15c"
   falKey: string
   storage: CreativeStorage
   send?: typeof fetch
@@ -52,6 +57,12 @@ export function createGenerator({
 
     submit: (input: CreativeInput) => async (job: Job) => {
       const usage = { llmCalls: 0, imageCalls: 0, layerCalls: 0 } as Parameters<typeof campaign>[0]["usage"]
+      const report: Record<string, unknown> = {}
+      const saveReport = async () => {
+        if (audit) await storage.save(job.project, "planning.json", JSON.stringify({
+          ...report, usage, elapsedMs: now() - job.createdAt
+        }, null, 2), { replace: true })
+      }
       let copy = input.copy
       let providerId: string | undefined
       // 기획 비용: 부르지 않았거나 공급자가 거절했으면 0, 응답에 금액이 없으면 모름(null)
@@ -61,7 +72,8 @@ export function createGenerator({
         return usage.http && usage.http >= 400 && usage.http !== 408 && usage.http !== 422 ? 0 : null
       }
       try {
-        await campaign({
+        const plan = engine === "15c" ? liveCampaign : campaign
+        await plan({
           config: { fal: falKey, keepRequests: false },
           memo: input.memo,
           copy,
@@ -70,17 +82,25 @@ export function createGenerator({
           usage,
           send,
           stage: () => {},
-          save: () => {}, // 진단 기록에는 메모와 기획 원문이 있어 배포에서는 남기지 않습니다.
+          save: (name, value) => {
+            if (audit && (name === "plan" || name === "review")) report[name] = value
+          },
           onCopy: (text) => {
             copy = text
           },
           async deliver(request) {
             // 저장소가 고장 났으면 더 비싼 이미지 호출 전에 멈춥니다.
             try {
+              if (audit) {
+                report.prompt = request.body.prompt
+                await saveReport()
+              }
               await storage.save(job.project, "project.json", JSON.stringify({ version: 1, copy, logo: Boolean(input.logo) }))
             } catch {
               throw new CreativeJobError(planUsd(), "storage")
             }
+            // 로컬 첫 실험은 기획 실비를 확인하고 2K 이미지에 최소 $0.20의 여유를 둔다.
+            if (audit && (planUsd() ?? Infinity) > 0.05) throw new CreativeJobError(planUsd(), "plan")
             try {
               providerId = await queue.submit(request)
             } catch (error) {
@@ -90,6 +110,8 @@ export function createGenerator({
           },
         })
       } catch (error) {
+        if (audit) report.failure = error instanceof CreativeJobError ? error.reason : "planning"
+        if (audit) await saveReport().catch(() => {})
         if (error instanceof CreativeJobError) throw error
         const text = error instanceof Error ? error.message : ""
         const planned = usage.falLlmCostUSD !== undefined
@@ -135,6 +157,12 @@ export function createGenerator({
           return false
       }
       const costUsd = add(job.planUsd, result.costUsd)
+      if (audit && job.kind === "generate") {
+        await storage.save(job.project, "usage.json", JSON.stringify({
+          planUsd: job.planUsd, imageUsd: result.costUsd, costUsd, elapsedMs: now() - job.createdAt,
+          tokens: result.tokens
+        }, null, 2), { replace: true }).catch(() => {})
+      }
       const unusable: Reason = job.kind === "generate" ? "image" : job.kind
       const broken = (reason: Reason = unusable) => finish({ status: "failed", costUsd, reason }).then(() => false)
       if (gone) return broken("gone")
