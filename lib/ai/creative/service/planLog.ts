@@ -33,8 +33,9 @@ function short(issue: string) {
 }
 
 export function planFailureReasons(review: unknown, message: string) {
-  const { issues = [], flags = [] } = (review ?? {}) as { issues?: string[]; flags?: string[] }
-  const all = [...new Set((issues.length ? [...issues, ...flags] : [message]).map(short))]
+  const { issues = [], flags = [], dropped = [] } = (review ?? {}) as { issues?: string[]; flags?: string[]; dropped?: string[] }
+  const found = [...dropped, ...issues, ...flags]
+  const all = [...new Set((message && !issues.length ? [message] : found).map(short))]
   // "unverified:offer"가 있으면 "unverified"는 군더더기입니다.
   const reasons = all.filter((reason) => !all.some((other) => other.startsWith(reason + ":")))
   return reasons.slice(0, 10).join(", ")
