@@ -15,6 +15,7 @@ export function currentEnvironment(env: Env): CreativeEnvironment | null {
 
 /** 스위치에 적힌 이름과 실제 환경이 같을 때만 그 환경을 돌려줍니다. */
 export function enabledEnvironment(env: Env): CreativeEnvironment | null {
+  if (env.CLICK_CREATIVE_STORAGE === "local" && !localEnabled(env)) return null
   const current = currentEnvironment(env)
   return current !== null && env.CLICK_CREATIVE_MODE === current ? current : null
 }
@@ -50,7 +51,16 @@ export function privateBlobToken(env: Env) {
   return store && store === storeOf(env.BLOB_READ_WRITE_TOKEN) ? null : token
 }
 
-/** 유료 작업에 필요한 연결이 모두 있는지. DB가 없으면 통과가 아니라 차단입니다. */
+// 개발 PC에서만 명시적으로 사용한다. 운영 DB와 함께 설정하면 잘못된 조합으로 차단한다.
+export function localEnabled(env: Env) {
+  return env.NODE_ENV === "development" && !env.VERCEL && !env.VERCEL_ENV && !env.VERCEL_URL &&
+    env.CLICK_CREATIVE_MODE === "development" && env.CLICK_CREATIVE_STORAGE === "local" &&
+    !env.DATABASE_URL && !env.DATABASE_URL_UNPOOLED
+}
+
+export function hasLedger(env: Env) {
+  return env.CLICK_CREATIVE_STORAGE === "local" ? localEnabled(env) : Boolean(env.DATABASE_URL)
+}
 export function isReady(env: Env) {
-  return Boolean(env.FAL_KEY && env.DATABASE_URL && privateBlobToken(env))
+  return Boolean(env.FAL_KEY && hasLedger(env) && (localEnabled(env) || privateBlobToken(env)))
 }

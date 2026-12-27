@@ -11,6 +11,7 @@ export type Job = {
   parentId: string | null
   createdAt: string
   message?: string
+  memo?: string
   /** 저장한 편집본의 번호. null 이면 편집하지 않음, 없으면 아직 확인하지 못함 */
   edited?: string | null
 }
@@ -19,9 +20,9 @@ export type Usage = Record<Kind, Quota>
 
 export const stages: Record<Kind, Partial<Record<JobStatus, string>>> = {
   generate: {
-    reserved: "문구와 구도를 정하고 있어요",
-    submitted: "포스터를 그리고 있어요",
-    finalizing: "결과를 확인하고 있어요",
+    reserved: "디자인 방향을 구상하고 있어요",
+    submitted: "포스터를 제작하고 있어요",
+    finalizing: "결과물을 준비하고 있어요",
   },
   split: {
     reserved: "포스터를 보내고 있어요",
@@ -59,6 +60,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new Error("연결이 끊겼어요. 인터넷 연결을 확인해 주세요.")
   }
+  if (response.status === 401) throw new Refused("로그인이 만료됐어요. 다시 로그인해 주세요.")
   if (!response.ok) throw new Refused(body?.error || "잠시 후 다시 시도해 주세요.")
   return body
 }

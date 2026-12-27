@@ -62,11 +62,11 @@ export default function CreativeResult({
 
   // 링크로 바로 받으면 실패했을 때 오류 글이 파일로 저장되므로, 다 받은 뒤에 저장합니다.
   async function saveEdited() {
-    if (!edited || saving) return
+    if ((!showOriginal && !edited) || saving) return
     setSaving(true)
     setError("")
     try {
-      const response = await fetch(editedFile(id, edited, "png"), { cache: "no-store" })
+      const response = await fetch(showOriginal ? file(id, "poster.png") + "?download=1" : editedFile(id, edited!, "png"), { cache: "no-store" })
       if (!response.ok) {
         const body = await response.json().catch(() => null)
         throw new Error(body?.error)
@@ -80,7 +80,7 @@ export default function CreativeResult({
       link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) {
-      setError("편집본 PNG를 만들지 못했어요. " + ((e instanceof Error && !(e instanceof TypeError) && e.message) || "잠시 후 다시 눌러 주세요."))
+      setError("PNG를 내려받지 못했어요. " + ((e instanceof Error && !(e instanceof TypeError) && e.message) || "잠시 후 다시 눌러 주세요."))
     } finally {
       setSaving(false)
     }
@@ -167,22 +167,16 @@ export default function CreativeResult({
           />
           상품명과 가격을 직접 확인했어요.
         </label>
-        {showOriginal && checked ? (
-          <a className={s.primary} href={file(id, "poster.png") + "?download=1"} download="CLICK-poster.png">
-            {save}
-          </a>
-        ) : (
           <button className={s.primary} disabled={!checked || !ready || saving} onClick={saveEdited}>
             {save}
           </button>
-        )}
         {error && (
           <p className={s.error} role="alert">
             {error}
           </p>
         )}
         <button className={s.secondary} onClick={edit}>
-          편집하기
+          세부 편집
         </button>
         {children}
       </section>

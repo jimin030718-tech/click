@@ -10,6 +10,10 @@ import s from "./poster.module.css"
 
 type Status = {
   available: boolean
+  local?: boolean
+  audit?: boolean
+  approved?: boolean
+  integration?: boolean
   usage?: Usage
   active?: Job | null
   posters?: Job[]
@@ -108,6 +112,7 @@ export default function CreativeStudio() {
   const [editing, setEditing] = useState(false)
   const [checking, setChecking] = useState(false) // 편집본이 있는지 확인하는 중
   const [sending, setSending] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [removing, setRemoving] = useState(false)
@@ -146,6 +151,16 @@ export default function CreativeStudio() {
     }
   }, [refresh, resume])
   useEffect(() => void load(), [load])
+  useEffect(() => {
+    if (!sending) return
+    let stopped = false
+    const timer = setInterval(async () => {
+      const current = await call<Status>("/status").catch(() => null)
+      if (!stopped && current?.active?.kind === "generate" && current.active.status === "reserved")
+        setPlanning(true)
+    }, 1800)
+    return () => { stopped = true; clearInterval(timer) }
+  }, [sending])
 
   function open(done: Job) {
     setPoster(done)
@@ -242,8 +257,9 @@ export default function CreativeStudio() {
   }, [memo, copy, photo, logo])
 
   async function submit() {
-    if (pending.current || job) return
+    if (pending.current || job || !status || blocked) return
     pending.current = true
+    setPlanning(false)
     setSending(true)
     setError("")
     setNotice("")
@@ -275,7 +291,10 @@ export default function CreativeStudio() {
   const keep = status?.keep
   const full = !!keep && posters.length >= keep.count
   const waiting = sending || !!job
-  const blocked = status ? blockedBy(status.available ? quota : undefined) : ""
+  const blocked = status?.integration && (photo || logo) ? "이번 검증에서는 첨부 사진을 보내지 않아요. 첨부를 제거하면 만들 수 있어요." :
+    status?.approved === false ? "새 생성은 승인이 필요해요. 입력한 내용은 그대로 유지돼요." :
+    status?.integration && quota?.remaining === 0 ? "승인된 생성 횟수를 모두 사용했어요." :
+    status ? blockedBy(status.available ? quota : undefined) : ""
 
   const feedback = !error ? (
     notice && (
@@ -286,6 +305,7 @@ export default function CreativeStudio() {
   ) : (
     <div ref={alert} className={s.error} role="alert">
       {error}
+      {error.includes("로그인이 만료") && <a href="/login?callbackUrl=/creative">다시 로그인</a>}
       {(lost || !status) && (
         <div>
           <button
@@ -322,14 +342,23 @@ export default function CreativeStudio() {
     return (
       <main lang="ko" className={s.root}>
         <header className={s.bar}>
+          <button onClick={() => {
+            const saved = posters.find(item => item.id === poster.id)?.memo
+            if (saved) { setMemo(saved); setCopy(""); setPhoto(undefined); setLogo(undefined) }
+            setConsent(false)
+            setPoster(undefined)
+            setError("")
+            window.scrollTo(0, 0)
+          }}><Icon name="back" />입력 수정</button>
           <button
             onClick={() => {
+              setMemo(""); setCopy(""); setPhoto(undefined); setLogo(undefined); setConsent(false)
               setPoster(undefined)
               setError("")
               window.scrollTo(0, 0)
             }}
           >
-            <Icon name="back" />
+            <Icon name="plus" />
             새로 만들기
           </button>
         </header>
@@ -347,7 +376,7 @@ export default function CreativeStudio() {
             setError("포스터를 불러오지 못했어요. 보관 기간이 지났을 수 있어요.")
           }}
         >
-          <p className={s.help}>위치와 크기, 가격, 상품명을 바꿀 수 있어요.</p>
+          <p className={s.help}>객체를 나누면 위치와 크기를 조절할 수 있어요.</p>
           {keep && (
             <p className={s.help}>
               {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
@@ -371,13 +400,13 @@ export default function CreativeStudio() {
           }}
         >
           <fieldset disabled={waiting}>
-            <p className={s.kicker}>AI 포스터</p>
+            <p className={s.kicker}>{status?.local ? "AI 포스터 · 실제 유료 제작" : "AI 포스터"}</p>
             <h1>
               오늘은 어떤 메뉴를
               <br />
               홍보할까요<span>?</span>
             </h1>
-            <p className={s.intro}>메뉴와 가격, 원하는 분위기를 편하게 적어 주세요.</p>
+            <p className={s.intro}>메뉴만 적어도 돼요. 가격이나 행사 조건, 원하는 분위기가 있다면 함께 알려 주세요.</p>
             <div className={s.composer}>
               <textarea
                 aria-label="홍보할 내용"
@@ -415,7 +444,12 @@ export default function CreativeStudio() {
                 사용할 권한이 있는 자료이고, 포스터를 만들기 위해 외부 AI 서비스(fal)로 보내는 것에 동의해요.
               </span>
             </label>
+            <details className={s.fine}>
+            <summary>사진과 포스터 보관 안내</summary>
             <ul className={s.report} aria-label="자료 보관 안내">
+              {status?.local ? (
+                <li>이 PC에 결과와 작업 기록{status.audit ? ", 입력 내용, 기획안과 전송 문안" : ""}을 저장해요. 최근 5개까지 7일간 화면에서 열 수 있어요.</li>
+              ) : <>
               <li>홍보할 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 따로 저장하지 않아요.</li>
               <li>
                 포스터에 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
@@ -424,8 +458,10 @@ export default function CreativeStudio() {
                 완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
                 없고 자동으로 지워져요.
               </li>
+              </>}
               <li>보관 중인 포스터는 직접 지울 수 있어요. 나누거나 글자를 바꾸는 중이면 끝난 뒤에 지울 수 있어요.</li>
             </ul>
+            </details>
             {full && (
               <p className={s.warning}>
                 포스터는 {keep.count}개까지 보관해요. 새 포스터가 완성되면 가장 오래된 포스터(
@@ -433,31 +469,31 @@ export default function CreativeStudio() {
               </p>
             )}
             <button className={s.primary} disabled={!status || !!blocked}>
-              {waiting ? "만드는 중" : "포스터 만들기"}
+              {waiting ? "만드는 중" : status?.approved === false ? "생성 승인 대기 중" : "포스터 만들기"}
               <Icon name="arrow" />
             </button>
             {!waiting && status && (
               <p className={s.note}>
                 {blocked || `오늘 ${quota!.limit}번 중 ${quota!.remaining}번 더 만들 수 있어요. 보통 1~2분 걸려요.`}
+                {status.approved === false && <button type="button" className={s.secondary} onClick={() => void load()}>승인 상태 확인</button>}
               </p>
             )}
           </fieldset>
-          {waiting && !lost && (
+          </form>
+          {waiting && !lost ? (
             <div role="status" className={s.busy}>
               <span>
-                {(job && stages[job.status]) || stages.reserved}
+                <strong>{(job && stages[job.status]) || (planning ? stages.reserved : "요청을 분석하고 있어요")}</strong>
                 <br />
                 {job
-                  ? "보통 1~2분 걸려요. 화면을 닫아도 1시간 안에 돌아오면 이어서 볼 수 있어요."
+                  ? "보통 1~2분 걸려요. 접수 후 취소할 수 없어요. 화면을 닫았다면 1시간 안에 다시 열어 주세요."
                   : "잠시만 이 화면을 열어 두세요."}
               </span>
             </div>
-          )}
-          {feedback}
-          {posters.length > 0 && (
+          ) : posters.length > 0 ? (
             <section aria-labelledby="kept" className={s.kept}>
               <h2 id="kept">
-                보관 중인 포스터 {posters.length}/{keep?.count}
+                최근 만든 포스터
               </h2>
               <ul>
                 {posters.map((item) => (
@@ -482,8 +518,8 @@ export default function CreativeStudio() {
                 ))}
               </ul>
             </section>
-          )}
-        </form>
+          ) : null}
+          {feedback}
       </div>
     </main>
   )

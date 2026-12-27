@@ -12,7 +12,7 @@ export const FILE_SECONDS = 7200
 
 export type QueueState = "waiting" | "completed" | "missing"
 export type QueueResult =
-  | { state: "ok"; urls: string[]; costUsd: number | null }
+  | { state: "ok"; urls: string[]; costUsd: number | null; tokens?: Record<string, number> }
   | { state: "not-billed" | "rejected" | "missing" | "retry" }
 
 /** 접수되지 않은 것이 확실한 거절 */
@@ -68,6 +68,8 @@ export function createFalQueue(key: string, send: typeof fetch = fetch) {
       return {
         state: "ok",
         urls: urls.every((url) => typeof url === "string") ? urls : [],
+        tokens: Object.fromEntries(["input_tokens", "output_text_tokens", "output_image_tokens"]
+          .filter(k => Number.isSafeInteger(data?.usage?.[k])).map(k => [k, data.usage[k]])),
         costUsd: typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : null,
       }
     },

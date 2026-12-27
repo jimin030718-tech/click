@@ -1,4 +1,5 @@
 // 화면에서 온 입력 검사. ⚠️ 서버 코드에서만 import 하세요.
+import { interpret } from "../brief.mjs"
 import sharp from "sharp"
 
 // Vercel 이 받는 요청은 4.5MB 까지입니다. 화면에서 사진을 미리 줄여 보냅니다.
@@ -49,7 +50,7 @@ async function image(value: FormDataEntryValue | null) {
   }
 }
 
-export async function readInput(request: Request): Promise<CreativeInput> {
+export async function readInput(request: Request, legacy = false): Promise<CreativeInput> {
   const length = Number(request.headers.get("content-length"))
   if (!length || length > MAX_BODY_BYTES) throw new InputError("사진 용량이 너무 커요. 더 작은 사진으로 바꿔 주세요.")
   let form: FormData
@@ -64,12 +65,18 @@ export async function readInput(request: Request): Promise<CreativeInput> {
   }
   const memo = text("memo")
   const written = text("copy")
-  if (!memo) throw new InputError("홍보할 메뉴와 가격을 적어 주세요.")
+  if (!memo) throw new InputError("홍보할 메뉴와 가격(선택)을 적어 주세요.")
   if (memo.length > 2000 || written.length > 400) throw new InputError("내용이 너무 길어요. 조금 줄여 주세요.")
   if (text("consent") !== "yes") throw new InputError("자료 사용과 외부 전송에 동의해 주세요.")
-  const copy = written || literalCopy(memo)
-  // 행사 조건과 여러 가격은 AI 가 고르게 두지 않고 사용자가 정한 문구만 씁니다.
-  if (!copy && /할인|증정|특가|기간|%|\d+원[\s\S]*\d+원/.test(memo))
-    throw new InputError("가격이 여러 개이거나 행사 조건이 있어요. ‘포스터에 넣을 문구’에 한 줄씩 적어 주세요.")
+  let copy = written
+  if (legacy) {
+    copy ||= literalCopy(memo)
+    if (!copy && /할인|증정|특가|기간|%|\d+원[\s\S]*\d+원/.test(memo))
+      throw new InputError("가격이 여러 개이거나 행사 조건이 있어요. ‘포스터에 넣을 문구’에 한 줄씩 적어 주세요.")
+  } else {
+    const brief = interpret(memo, written)
+    if (brief.error !== undefined) throw new InputError(brief.error)
+    copy = brief.lines.join("\n")
+  }
   return { key: text("key"), memo, copy, photo: await image(form.get("photo")), logo: await image(form.get("logo")) }
 }
