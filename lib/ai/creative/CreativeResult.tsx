@@ -29,6 +29,11 @@ export default function CreativeResult({
   recheck,
   edit,
   lost,
+  startOriginal = false,
+  busy = false,
+  before,
+  say,
+  done,
   children,
 }: {
   poster: Job
@@ -38,10 +43,21 @@ export default function CreativeResult({
   edit: () => void
   /** 원본 그림을 열 수 없음 */
   lost: () => void
+  /** 처음에 편집본 대신 원본을 보여 줄지 */
+  startOriginal?: boolean
+  /** 이 포스터를 말로 고치는 중. 편집 화면으로 넘어가지 않게 합니다. */
+  busy?: boolean
+  /** 방금 말로 고친 포스터일 때, 고치기 전 그림의 주소 */
+  before?: string
+  /** 말로 고치기 칸. 지금 보고 있는 그림(편집본 번호 또는 원본 null)을 알려 줍니다. */
+  say?: (shown: { edited: string | null; ready: boolean }) => ReactNode
+  /** 방금 말로 고친 포스터일 때 고르는 버튼. 있으면 확인과 저장보다 먼저 보여 줍니다. */
+  done?: ReactNode
   children: ReactNode
 }) {
   const { id, edited } = poster
-  const [original, setOriginal] = useState(false)
+  const [original, setOriginal] = useState(startOriginal)
+  const [past, setPast] = useState(false) // 고치기 전 그림을 보는 중
   const [failed, setFailed] = useState(false)
   const [checked, setChecked] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -52,7 +68,8 @@ export default function CreativeResult({
   const versions = edited !== null
   const showOriginal = original || !versions
   const ready = showOriginal || (!!edited && !failed)
-  const name = versions ? (showOriginal ? "원본" : "편집본") : ""
+  const old = past && done ? before : undefined
+  const name = done ? (old ? "고치기 전" : "고친 뒤") : versions ? (showOriginal ? "원본" : "편집본") : ""
 
   function show(next: boolean) {
     setOriginal(next)
@@ -95,14 +112,14 @@ export default function CreativeResult({
   return (
     <div className={s.work}>
       {ready ? (
-        <div style={{ display: "contents" }} onErrorCapture={() => (showOriginal ? lost() : setFailed(true))}>
+        <div style={{ display: "contents" }} onErrorCapture={() => (old ? setPast(false) : showOriginal ? lost() : setFailed(true))}>
           <PosterCanvas
             key={name}
             frame={{
               id,
               width: 3,
               height: 4,
-              url: showOriginal ? file(id, "preview.webp") : editedFile(id, edited!, "webp"),
+              url: old ? old : showOriginal ? file(id, "preview.webp") : editedFile(id, edited!, "webp"),
             }}
             change={() => {}}
             locked
@@ -125,8 +142,19 @@ export default function CreativeResult({
       <section className={s.panel}>
         <p className={s.kicker}>완성된 포스터</p>
         <h1 ref={heading} tabIndex={-1}>
-          글자를 확인해 주세요
+          {done ? "고친 그림을 확인해 주세요" : "글자를 확인해 주세요"}
         </h1>
+        {done && before && (
+          <div className={s.versions} role="group" aria-label="비교해서 보기">
+            <button type="button" aria-pressed={!!old} onClick={() => setPast(true)}>
+              고치기 전
+            </button>
+            <button type="button" aria-pressed={!old} onClick={() => setPast(false)}>
+              고친 뒤
+            </button>
+          </div>
+        )}
+        {done || <>
         {versions && (
           <div className={s.versions} role="group" aria-label="볼 포스터">
             <button type="button" aria-pressed={!showOriginal} onClick={() => show(false)}>
@@ -175,10 +203,12 @@ export default function CreativeResult({
             {error}
           </p>
         )}
-        <button className={s.secondary} onClick={edit}>
+        {say?.({ edited: showOriginal ? null : edited!, ready })}
+        <button className={s.secondary} disabled={busy} onClick={edit}>
           세부 편집
         </button>
         {children}
+        </>}
       </section>
     </div>
   )

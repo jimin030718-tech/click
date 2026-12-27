@@ -38,7 +38,7 @@ const madeEdits = (poster: string, project: Project): MadeEdit[] =>
     report: { value, previous, warnings, changedOutside: 0, text: { status: "human", text: "", message: "" }, reused: false },
   }))
 
-export default function CreativeEditor({ poster, close }: { poster: Job; close: () => void }) {
+export default function CreativeEditor({ poster, close, change }: { poster: Job; close: () => void; /** 말로 고치기가 켜져 있음 */ change?: boolean }) {
   const [project, setProject] = useState<Project>()
   const latest = useRef<Project>(undefined)
   const [job, setJob] = useState<Job>() // 기다리는 분리 작업
@@ -131,6 +131,8 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
     [poster.id, refresh],
   )
 
+  const hint = change && <p className={s.help}>그림 추가·삭제는 완성 화면의 말로 고치기에서 할 수 있어요.</p>
+
   if (project?.layers) {
     const { width, height, parts, reveal } = project.layers
     const originals: Part[] = parts.map((part) => ({ ...part, src: file(poster.id, `part-${part.id}.png`) }))
@@ -178,12 +180,15 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
       },
     }
     return (
+      <>
       <ObjectCanvas
         frame={{ id: poster.id, width, height, url: file(poster.id, "preview.webp") }}
         close={close}
         replay={false}
         service={service}
       />
+      {hint}
+      </>
     )
   }
 
@@ -234,6 +239,7 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
               )}
             </>
           )}
+          {hint}
           {waiting && (
             <div role="status" className={s.busy}>
               <span>

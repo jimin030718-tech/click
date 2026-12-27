@@ -3,9 +3,12 @@
 // 허용된 계정에게만 보이는 실제 AI 포스터 화면: 입력 → 진행 → 결과 → PNG 저장
 import { useCallback, useEffect, useRef, useState } from "react"
 import CreativeEditor from "./CreativeEditor"
+import { ChangeDone, ChangeForm, type Wish } from "./ChangePanel"
 import CreativeResult, { PosterThumb } from "./CreativeResult"
 import { Icon } from "./PosterCanvas"
-import { blockedBy, call, POLL_MS, Refused, stages as allStages, type Job, type Usage } from "./studioClient"
+import {
+  blockedBy, call, editedFile, file, POLL_MS, Refused, sendJson, stages as allStages, type Job, type Usage,
+} from "./studioClient"
 import s from "./poster.module.css"
 
 type Status = {
@@ -18,6 +21,21 @@ type Status = {
   active?: Job | null
   posters?: Job[]
   keep?: { count: number; days: number }
+  /** 말로 고치기를 쓸 수 있는지 */
+  change?: boolean
+}
+
+/** 말로 고치는 일. edited: 바탕으로 쓴 편집본 번호(null 이면 원본), before: 고치기 전 그림 */
+type Change = { parent: Job; edited: string | null; request: string; before: string }
+
+/** 비교해서 볼 그림을 미리 받아 둡니다. 못 받으면 비교 버튼만 없습니다. */
+async function picture(url: string) {
+  try {
+    const response = await fetch(url, { cache: "no-store" })
+    return response.ok ? URL.createObjectURL(await response.blob()) : ""
+  } catch {
+    return ""
+  }
 }
 
 const stages = allStages.generate
@@ -117,6 +135,11 @@ export default function CreativeStudio() {
   const [notice, setNotice] = useState("")
   const [removing, setRemoving] = useState(false)
   const [lost, setLost] = useState(false)
+  const [wish, setWish] = useState<Wish & { id: string }>({ id: "", text: "", agreed: false })
+  const [change, setChange] = useState<Change>() // 말로 고치는 중
+  const [made, setMade] = useState<Change & { id: string }>() // 방금 말로 고친 포스터
+  const changing = useRef<Change>(undefined)
+  const changeKey = useRef({ content: "", key: "" })
   // 같은 내용을 다시 보내면 같은 번호를 써서 두 번 결제되지 않게 합니다.
   const requestKey = useRef("")
   const pending = useRef(false)
@@ -162,7 +185,13 @@ export default function CreativeStudio() {
     return () => { stopped = true; clearInterval(timer) }
   }, [sending])
 
+  function follow(next?: Change) {
+    changing.current = next
+    setChange(next)
+  }
+
   function open(done: Job) {
+    setMade(undefined)
     setPoster(done)
     setEditing(false)
     setError("")
@@ -223,9 +252,13 @@ export default function CreativeStudio() {
         if (stages[next.status]) {
           setJob(next)
         } else {
+          const from = changing.current
           setJob(undefined)
-          if (next.status === "succeeded") open({ ...next, edited: null })
-          else setError(next.message || "포스터를 만들지 못했어요.")
+          follow()
+          if (next.status === "succeeded") {
+            open({ ...next, edited: null })
+            if (from) setMade({ ...from, id: next.id })
+          } else setError(next.message || "포스터를 만들지 못했어요.")
           refresh().catch(() => {})
           return
         }
@@ -286,15 +319,61 @@ export default function CreativeStudio() {
     }
   }
 
+  // 완성된 포스터를 말로 고칩니다. 고친 그림은 새 포스터가 되고 지금 포스터는 그대로입니다.
+  async function sayChange(parent: Job, edited: string | null, request: string, again = false) {
+    if (pending.current || job) return
+    pending.current = true
+    setError("")
+    setNotice("")
+    // 답을 못 받아 같은 내용을 다시 보낼 때는 같은 번호를 써서 두 번 결제되지 않게 합니다.
+    const content = JSON.stringify([parent.id, edited, request])
+    if (again || changeKey.current.content !== content) changeKey.current = { content, key: crypto.randomUUID() }
+    follow({ parent, edited, request, before: "" })
+    picture(edited === null ? file(parent.id, "preview.webp") : editedFile(parent.id, edited, "webp")).then((before) => {
+      if (changing.current?.parent.id === parent.id) follow({ ...changing.current, before })
+      else setMade((now) => now && { ...now, before: now.before || before })
+    })
+    const accepted = (next: Job) => {
+      setLost(false)
+      setJob(next)
+    }
+    try {
+      const body = { kind: "change", key: changeKey.current.key, parentId: parent.id, edited, request, consent: "yes" }
+      accepted((await sendJson<{ job: Job }>("/jobs", JSON.stringify(body))).job)
+      changeKey.current = { content: "", key: "" }
+    } catch (e) {
+      if (e instanceof Refused) changeKey.current = { content: "", key: "" }
+      // 답을 못 받았어도 접수됐을 수 있으므로 진행 중인 작업부터 찾습니다.
+      const active = (await refresh().catch(() => null))?.active
+      if (!(e instanceof Refused) && active?.kind === "generate") accepted(active)
+      else {
+        follow()
+        setError((e as Error).message)
+      }
+    } finally {
+      pending.current = false
+    }
+  }
+
   const quota = status?.usage?.generate
   const posters = status?.posters ?? []
   const keep = status?.keep
   const full = !!keep && posters.length >= keep.count
-  const waiting = sending || !!job
+  const waiting = sending || !!job || !!change
   const blocked = status?.integration && (photo || logo) ? "이번 검증에서는 첨부 사진을 보내지 않아요. 첨부를 제거하면 만들 수 있어요." :
     status?.approved === false ? "새 생성은 승인이 필요해요. 입력한 내용은 그대로 유지돼요." :
     status?.integration && quota?.remaining === 0 ? "승인된 생성 횟수를 모두 사용했어요." :
     status ? blockedBy(status.available ? quota : undefined) : ""
+
+  const cannotChange = !status ? "아직 준비 중이에요." :
+    status.approved === false ? "새 생성은 승인이 필요해요." : blockedBy(status.available ? quota : undefined)
+  const fullNotice = full && (
+    <p className={s.warning}>
+      포스터는 {keep.count}개까지 보관해요. 새 포스터가 완성되면 가장 오래된 포스터(
+      {day(posters[posters.length - 1].createdAt)})가 자동으로 지워져요. 필요하면 먼저 저장해 주세요.
+      {poster?.id === posters[posters.length - 1].id && " 지금 고치는 이 포스터가 가장 오래된 포스터예요."}
+    </p>
+  )
 
   const feedback = !error ? (
     notice && (
@@ -330,6 +409,7 @@ export default function CreativeStudio() {
         <CreativeEditor
           key={poster.id}
           poster={poster}
+          change={status?.change}
           close={() => {
             open(poster)
             recheck(poster)
@@ -338,7 +418,9 @@ export default function CreativeStudio() {
       </main>
     )
 
-  if (poster)
+  if (poster) {
+    const mine = made?.id === poster.id ? made : undefined
+    const origin = mine && posters.find((item) => item.id === mine.parent.id)
     return (
       <main lang="ko" className={s.root}>
         <header className={s.bar}>
@@ -363,7 +445,36 @@ export default function CreativeStudio() {
           </button>
         </header>
         <CreativeResult
-          key={poster.id + (poster.edited ?? "")}
+          key={poster.id + (poster.edited ?? "") + (mine ? "-made" : "")}
+          startOriginal={change?.parent.id === poster.id && change.edited === null}
+          busy={!!change}
+          before={mine?.before}
+          done={mine && (
+            <ChangeDone
+              gone={!origin}
+              blocked={cannotChange}
+              keep={() => setMade(undefined)}
+              back={() => open(origin!)}
+              again={() => {
+                open(origin!)
+                setWish({ id: origin!.id, text: mine.request, agreed: true })
+                sayChange(origin!, mine.edited, mine.request, true)
+              }}
+            />
+          )}
+          say={status?.change ? ({ edited, ready }) => (
+            <ChangeForm
+              wish={wish.id === poster.id ? wish : { text: "", agreed: false }}
+              setWish={(next) => setWish({ ...next, id: poster.id })}
+              running={!!change}
+              job={job}
+              blocked={cannotChange || (ready ? "" : "포스터 화면이 준비되면 고칠 수 있어요.")}
+              left={quota ? `오늘 ${quota.limit}번 중 ${quota.remaining}번 더 만들 수 있어요. 고치기도 1번으로 세요.` : ""}
+              send={(request) => sayChange(poster, edited, request)}
+            >
+              {fullNotice}
+            </ChangeForm>
+          ) : undefined}
           poster={poster}
           checking={checking}
           recheck={() => recheck(poster)}
@@ -382,13 +493,14 @@ export default function CreativeStudio() {
               {day(poster.createdAt)}에 만들었어요. {keep.days}일이 지나면 열 수 없고 자동으로 지워져요.
             </p>
           )}
-          <button className={s.erase} disabled={removing} onClick={() => remove(poster)}>
+          <button className={s.erase} disabled={removing || !!change} onClick={() => remove(poster)}>
             {removing ? "지우는 중" : "이 포스터 지우기"}
           </button>
           {feedback}
         </CreativeResult>
       </main>
     )
+  }
 
   return (
     <main lang="ko" className={s.root}>
@@ -462,12 +574,7 @@ export default function CreativeStudio() {
               <li>보관 중인 포스터는 직접 지울 수 있어요. 나누거나 글자를 바꾸는 중이면 끝난 뒤에 지울 수 있어요.</li>
             </ul>
             </details>
-            {full && (
-              <p className={s.warning}>
-                포스터는 {keep.count}개까지 보관해요. 새 포스터가 완성되면 가장 오래된 포스터(
-                {day(posters[posters.length - 1].createdAt)})가 자동으로 지워져요. 필요하면 먼저 저장해 주세요.
-              </p>
-            )}
+            {fullNotice}
             <button className={s.primary} disabled={!status || !!blocked}>
               {waiting ? "만드는 중" : status?.approved === false ? "생성 승인 대기 중" : "포스터 만들기"}
               <Icon name="arrow" />

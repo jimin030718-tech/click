@@ -9,6 +9,7 @@ import { CREATIVE_KINDS, RESERVE_USD, type CreativeKind } from "./costs"
 import {
   agreeText, checkText, openEdited, previewEdited, readEdit, readLayers, readSavedScene, renderEdited, saveScene, settleOrder,
 } from "./edit"
+import { readRequest, sameSize, TEXT_ONLY } from "./change"
 import type { Generator } from "./generate"
 import { InputError, readInput, readSmallJson } from "./input"
 import { ACTIVE_MS, isUnfinished, type Job, type JobStatus, type Ledger } from "./ledger"
@@ -55,6 +56,11 @@ const reasons = {
   split: "편집용으로 깔끔하게 나누지 못했어요. 완성된 포스터는 그대로 저장할 수 있어요.",
   text: "새 글자가 원래 자리와 맞지 않아 쓸 수 없었어요. 지금 글자는 그대로예요.",
   gone: "원본 포스터가 지워져서 결과를 저장하지 못했어요.",
+  "change-wide": "지금은 일부분만 고칠 수 있어요. 넣거나 뺄 것과 자리를 적어 주세요.",
+  "change-text": TEXT_ONLY,
+  "change-unclear": "무엇을 어디에 바꿀지 조금 더 적어 주세요. 예: 라떼 오른쪽에 딸기 두 개 넣어 줘.",
+  "change-spot": "바꿀 자리를 정하지 못했어요. 넣거나 뺄 것과 자리를 조금 더 자세히 적어 주세요.",
+  "change-none": "바뀐 곳을 찾지 못했어요. 넣거나 뺄 것을 조금 더 자세히 적어 주세요.",
 } as const
 export type Reason = keyof typeof reasons
 
@@ -143,6 +149,9 @@ export function createCreativeService({
   generator: openGenerator,
   now = Date.now,
 }: CreativeServices) {
+  // 말로 고치기만 따로 끄는 스위치
+  const canChange = env.CLICK_CREATIVE_CHANGE !== "off"
+
   const kept = (job: Job) =>
     job.kind === "generate" && job.status === "succeeded" && !job.purged && !job.hidden && now() - job.createdAt <= KEEP_MS
 
@@ -260,6 +269,7 @@ export function createCreativeService({
           ok: true as const,
           available: true as const,
           ...(integration && { integration: true }),
+          change: canChange,
           ...(approved !== undefined && { approved }),
           ...(localEnabled(env) && { local: true, audit: env.CLICK_CREATIVE_LOCAL_AUDIT === "yes" }),
           usage,
@@ -322,10 +332,36 @@ export function createCreativeService({
         const user = await enter(request, { write: true })
         if (!user.ok) return user
         const body = await readSmallJson(request)
-        if (body.kind !== "split" && body.kind !== "text") return deny("invalid")
+        if (body.kind !== "split" && body.kind !== "text" && body.kind !== "change") return deny("invalid")
+        if (body.kind === "change" && !canChange) return deny("off")
         const opened = await enterPoster(request, body.parentId, { write: true })
         if (!opened.ok) return opened
         const { ledger, poster, storage, generator } = opened
+
+        // 말로 고치기: 원본은 그대로 두고, 고친 그림을 새 포스터(generate)로 만듭니다.
+        if (body.kind === "change") {
+          const key = typeof body.key === "string" ? body.key : ""
+          const same = (await ledger.projects(user.id)).find((job) => job.key === key)
+          if (same) return { ok: true as const, created: false, job: publicJob(same, now()) }
+          if (body.consent !== "yes") throw new InputError("외부 AI 서비스로 보내는 것에 동의해 주세요.")
+          const wish = readRequest(body.request)
+          if (body.edited !== null && typeof body.edited !== "string") return deny("invalid")
+          const [picture, meta] = await Promise.all([
+            readAll(storage, poster.project, "poster.png"),
+            readAll(storage, poster.project, "project.json"),
+          ])
+          if (!picture || !meta) return deny("not-found")
+          let shown: Buffer<ArrayBufferLike> = picture
+          if (body.edited !== null) {
+            const edited = await openEdited(storage, poster.project)
+            if (edited?.key !== body.edited) return deny("changed")
+            shown = await renderEdited(storage, poster.project, edited)
+          }
+          const { copy, logo } = JSON.parse(meta.toString("utf8"))
+          const order = { request: wish, base: await sameSize(shown, picture), copy: String(copy ?? ""), logo: logo === true }
+          return service.start(request, { kind: "generate", key }, generator.submitChange(order))
+        }
+
         const jobs = await ledger.children(user.id, poster.id)
 
         if (body.kind === "split") {

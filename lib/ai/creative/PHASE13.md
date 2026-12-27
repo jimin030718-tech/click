@@ -87,6 +87,7 @@ Phase 13에서 고친 것은 `feature/phase13-prep` 브랜치에 있고 아직 m
 |---|---|
 |`CLICK_CREATIVE_MODE`|켜는 스위치. 운영 환경의 이름과 똑같이 적어야 켜진다|
 |`CLICK_CREATIVE_READER`|보통은 비워 둔다. AI가 적은 글에서 문구를 고른다. `rules`로 적고 다시 배포하면 예전의 규칙 방식으로 돌아간다|
+|`CLICK_CREATIVE_CHANGE`|보통은 비워 둔다. `off`로 적고 다시 배포하면 완성된 포스터의 ‘말로 고치기’만 닫힌다|
 |`CLICK_CREATIVE_ALLOWED_USERS`|쓸 수 있는 카카오 회원번호. 쉼표로 구분. 비면 0명|
 |`CLICK_CREATIVE_DAILY_GENERATE`|한 사람이 하루에 만들 수 있는 횟수|
 |`CLICK_CREATIVE_DAILY_SPLIT`|한 사람이 하루에 나눌 수 있는 횟수|

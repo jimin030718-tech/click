@@ -7,11 +7,14 @@ import { createHash } from "node:crypto"
 import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
 import { editSteps, posterPreview } from "./edit"
+import { changePrompt, planChange, readChange, type ChangeOrder, type StoredChange } from "./change"
+import { mergeChange } from "./mergeChange"
+import { createTransport, imageRequest, type PlanUsage } from "../transport.mjs"
 import type { CreativeInput } from "./input"
 import { planFailureReasons } from "./planLog"
 import { ACTIVE_MS, CLAIM_MS, type Job, type Ledger } from "./ledger"
 import { CreativeJobError, type Outcome, type Reason } from "./service"
-import type { CreativeStorage } from "./storage"
+import { readAll, type CreativeStorage } from "./storage"
 
 export type Generator = ReturnType<typeof createGenerator>
 
@@ -20,6 +23,13 @@ const RESULT_MS = FILE_SECONDS * 1000
 
 const add = (a: number | null | undefined, b: number | null) =>
   typeof a === "number" && typeof b === "number" ? Number((a + b).toFixed(9)) : null
+
+// 기획 비용: 부르지 않았거나 공급자가 거절했으면 0, 응답에 금액이 없으면 모름(null)
+function planCost(usage: PlanUsage) {
+  if (!usage.llmCalls) return 0
+  if (typeof usage.falLlmCostUSD === "number") return usage.falLlmCostUSD
+  return usage.http && usage.http >= 400 && usage.http !== 408 && usage.http !== 422 ? 0 : null
+}
 
 export function createGenerator({
   resume17,
@@ -44,11 +54,21 @@ export function createGenerator({
   const edits = editSteps({ queue, storage, audit })
 
   // 받은 그림을 검사하고 저장합니다. 쓸 수 없는 그림이면 이유를 돌려주고, 저장소 오류는 그대로 던집니다.
-  async function storePoster(job: Job, [poster, ...others]: Buffer[]): Promise<Reason | undefined> {
-    if (!poster || others.length) return "image"
-    const width = poster.readUInt32BE(16)
-    const height = poster.readUInt32BE(20)
+  async function storePoster(job: Job, [received, ...others]: Buffer[]): Promise<Reason | undefined> {
+    if (!received || others.length) return "image"
+    const width = received.readUInt32BE(16)
+    const height = received.readUInt32BE(20)
     if (Math.abs(width / height - 0.75) > 0.025 || width * height > 6_000_000 || height < 1500) return "image"
+    // 말로 고친 그림이면 바뀐 부분만 바탕 그림에 합친 것이 포스터입니다.
+    const change = await readChange(storage, job.project)
+    let poster = received
+    if (change) {
+      const before = await readAll(storage, job.project, "before.png")
+      if (!before) return "image"
+      const merged = await mergeChange(before, received, change.boxes, change.texts).catch(() => ({ problem: "image" as const }))
+      if ("problem" in merged) return merged.problem
+      poster = merged.image
+    }
     const preview = await posterPreview(poster)
     // 저장 도중 멈춘 작업을 이어받으면 같은 그림을 다시 쓰므로 덮어써도 됩니다.
     await storage.save(job.project, "poster.png", poster, { replace: true })
@@ -70,12 +90,7 @@ export function createGenerator({
       let copy = input.copy
       let review: unknown
       let providerId: string | undefined
-      // 기획 비용: 부르지 않았거나 공급자가 거절했으면 0, 응답에 금액이 없으면 모름(null)
-      const planUsd = () => {
-        if (!usage.llmCalls) return 0
-        if (typeof usage.falLlmCostUSD === "number") return usage.falLlmCostUSD
-        return usage.http && usage.http >= 400 && usage.http !== 408 && usage.http !== 422 ? 0 : null
-      }
+      const planUsd = () => planCost(usage)
       try {
         const savedPlan = await resume17?.(input.memo)
         if (resume17 && (!savedPlan || !audit || engine !== "15c" || input.photo || input.logo))
@@ -141,6 +156,43 @@ export function createGenerator({
       }
       if (!providerId) throw new CreativeJobError(null, "unclear")
       return { providerId, planUsd: planUsd() }
+    },
+
+    /** 말로 고치기. ⚠️ 유료: 자리 정하기 1회, 그릴 수 있을 때만 이미지 1회 */
+    submitChange: (order: ChangeOrder) => async (job: Job) => {
+      const usage: PlanUsage = { llmCalls: 0 }
+      const io = createTransport(
+        { fal: falKey, keepRequests: false, provider: "fal-openrouter", model: "google/gemini-helium" }, send,
+      )
+      const stop = (reason: Reason) => {
+        console.warn("creative change stopped", { reason })
+        return new CreativeJobError(planCost(usage), reason)
+      }
+      let plan: Awaited<ReturnType<typeof planChange>>
+      try {
+        plan = await planChange(io, order, usage)
+      } catch {
+        // 답은 왔는데 읽을 수 없으면 자리를 못 정한 것이고, 답이 없으면 서비스 문제입니다.
+        throw stop(usage.falLlmCostUSD === undefined ? "provider" : "change-spot")
+      }
+      if (typeof plan === "string") throw stop(plan)
+      const { boxes, texts } = plan
+      try {
+        const stored: StoredChange = { version: 1, boxes, texts }
+        await storage.save(job.project, "before.png", order.base)
+        await storage.save(job.project, "project.json", JSON.stringify({ version: 1, copy: order.copy, logo: order.logo }))
+        await storage.save(job.project, "change.json", JSON.stringify(stored))
+      } catch {
+        throw stop("storage")
+      }
+      const image = "data:image/png;base64," + order.base.toString("base64")
+      try {
+        const providerId = await queue.submit(imageRequest(changePrompt(plan), image, { fullCanvas: true }), 60_000)
+        return { providerId, planUsd: planCost(usage) }
+      } catch (error) {
+        if (error instanceof QueueRejected) throw new CreativeJobError(planCost(usage), "provider")
+        throw new CreativeJobError(null, "unclear")
+      }
     },
 
     /**

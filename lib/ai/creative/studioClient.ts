@@ -36,6 +36,13 @@ export const stages: Record<Kind, Partial<Record<JobStatus, string>>> = {
   },
 }
 
+/** 말로 고치기의 진행 안내. 서버에서는 새 포스터(generate)와 같은 작업입니다. */
+export const changeStages: Partial<Record<JobStatus, string>> = {
+  reserved: "바꿀 자리를 찾고 있어요",
+  submitted: "그림을 고치고 있어요",
+  finalizing: "바뀐 부분만 합치고 있어요",
+}
+
 /** 지금 유료 작업을 할 수 없는 이유. 할 수 있으면 빈 글자 */
 export function blockedBy(quota?: Quota) {
   if (!quota) return "아직 준비 중이에요."
