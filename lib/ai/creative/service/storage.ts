@@ -8,7 +8,7 @@ import { privateBlobToken, type Env } from "./settings"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const KEEP_MS = 7 * DAY_MS
-export const KEEP_PROJECTS = 5
+export const KEEP_PROJECTS = 20
 // 기간이 끝날 때 진행 중이던 작업이 마저 저장할 수 있게 실제 삭제는 조금 늦춥니다.
 const GRACE_MS = 60 * 60 * 1000
 
@@ -121,7 +121,7 @@ export async function readAll(storage: Pick<CreativeStorage, "read" | "keep">, p
 type Storage = NonNullable<ReturnType<typeof createStorage>>
 export type CreativeStorage = Omit<Storage, "keep"> & Partial<Pick<Storage, "keep">>
 
-/** 7일이 지났거나, 주인이 지웠거나, 완성된 작업 중 최근 5개에 들지 않는 것 */
+/** 7일이 지났거나, 주인이 지웠거나, 완성된 작업 중 최근 20개에 들지 않는 것 */
 export function projectsToRemove(projects: Job[], now: number) {
   const kept = projects
     .filter((job) => job.status === "succeeded" && !job.hidden)

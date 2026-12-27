@@ -448,14 +448,14 @@ export default function CreativeStudio() {
             <summary>사진과 포스터 보관 안내</summary>
             <ul className={s.report} aria-label="자료 보관 안내">
               {status?.local ? (
-                <li>이 PC에 결과와 작업 기록{status.audit ? ", 입력 내용, 기획안과 전송 문안" : ""}을 저장해요. 최근 5개까지 7일간 화면에서 열 수 있어요.</li>
+                <li>이 PC에 결과와 작업 기록{status.audit ? ", 입력 내용, 기획안과 전송 문안" : ""}을 저장해요. 최근 {keep?.count ?? 20}개까지 {keep?.days ?? 7}일간 화면에서 열 수 있어요.</li>
               ) : <>
               <li>홍보할 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 따로 저장하지 않아요.</li>
               <li>
                 포스터에 꼭 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
               </li>
               <li>
-                완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
+                완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 20}개까지 보관해요. 그 뒤에는 열 수
                 없고 자동으로 지워져요.
               </li>
               </>}
