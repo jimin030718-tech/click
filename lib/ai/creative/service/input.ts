@@ -72,7 +72,7 @@ export async function readInput(request: Request, legacy = false): Promise<Creat
   if (legacy) {
     copy ||= literalCopy(memo)
     if (!copy && /할인|증정|특가|기간|%|\d+원[\s\S]*\d+원/.test(memo))
-      throw new InputError("가격이 여러 개이거나 행사 조건이 있어요. ‘포스터에 넣을 문구’에 한 줄씩 적어 주세요.")
+      throw new InputError("가격이 여러 개이거나 행사 조건이 있어요. ‘포스터에 꼭 넣을 문구’에 한 줄씩 적어 주세요.")
   } else {
     const brief = interpret(memo, written)
     if (brief.error !== undefined) throw new InputError(brief.error)

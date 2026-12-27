@@ -459,7 +459,7 @@ export default function PosterPreview({
                   <details className={s.fine}>
                     <summary>표시 문구 직접 지정 (선택)</summary>
                     <label className={s.label}>
-                      포스터에 넣을 문구
+                      포스터에 꼭 넣을 문구
                       <textarea
                         name="copy"
                         maxLength={400}

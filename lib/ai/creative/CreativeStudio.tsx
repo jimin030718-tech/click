@@ -425,18 +425,18 @@ export default function CreativeStudio() {
               <span>{photo ? "사진을 누르면 바꿀 수 있어요." : "사진이 없으면 실제 상품과 다를 수 있어요."}</span>
             </div>
             <details className={s.fine}>
-              <summary>포스터에 넣을 문구 직접 정하기 (선택)</summary>
-              <label className={s.label}>
-                포스터에 넣을 문구
-                <textarea
-                  className={s.text}
-                  rows={3}
-                  maxLength={400}
-                  value={copy}
-                  onChange={(e) => setCopy(e.target.value)}
-                  placeholder="메뉴명, 가격, 조건을 한 줄씩 적어 주세요."
-                />
-              </label>
+              <summary>포스터에 꼭 넣을 문구 (선택)</summary>
+              <p id="copy-help" className={s.help}>적은 글이 포스터에 그대로 들어가요. 부탁이 아니라 문구만 적어 주세요.</p>
+              <textarea
+                className={s.text}
+                aria-label="포스터에 꼭 넣을 문구 (선택)"
+                aria-describedby="copy-help"
+                rows={3}
+                maxLength={400}
+                value={copy}
+                onChange={(e) => setCopy(e.target.value)}
+                placeholder="네이버 영수증 리뷰 시 음료수 1캔 제공"
+              />
             </details>
             <label className={s.agree}>
               <input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -452,7 +452,7 @@ export default function CreativeStudio() {
               ) : <>
               <li>홍보할 내용과 사진·로고는 포스터를 만들 때만 보내고, CLICK에는 따로 저장하지 않아요.</li>
               <li>
-                포스터에 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
+                포스터에 꼭 넣을 문구는 포스터가 완성되지 않아도 보관했다가 {keep?.days ?? 7}일 뒤에 자동으로 지워요.
               </li>
               <li>
                 완성된 포스터와 그 안의 문구는 {keep?.days ?? 7}일 동안, 최근 {keep?.count ?? 5}개까지 보관해요. 그 뒤에는 열 수
