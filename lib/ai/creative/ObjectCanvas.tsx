@@ -9,6 +9,7 @@ import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPan
 import type { Layer } from "./editorBridge"
 import { applyMoves, canEdit, removePart } from "./objectLock"
 import { duplicate, isCopy, labelFor, localChange, MAX_PARTS, offsetBy, pristine, reorder, sourceId } from "./objectTools"
+import { sceneChange } from "./sceneChange"
 import { editedFile, file } from "./studioClient"
 import { inkContrast, inkShare, priceNotes, type PriceLook } from "./priceLook"
 import s from "./poster.module.css"
@@ -50,6 +51,8 @@ export type EditService = {
   save: (scene: string, leaving: boolean) => Promise<string | null>
 }
 const SAVE_DELAY = 5000
+// 글자만 바뀐 배치에서 어떤 새 글자를 쓰는지
+const editsOf = (parts: Part[]) => parts.map((p) => p.edit ?? "").join()
 const ZOOM = { min: 50, max: 200, step: 25 }
 const INKS = [
   ["검은색", "#000000"],
@@ -227,6 +230,24 @@ export default function ObjectCanvas({
     server = useRef(service)
   current.current = parts
   server.current = service
+  // 글자만 바꿨으면 서버가 원본에 새 글자만 넣는다. 그 그림을 받아 캔버스에도 같은 모습을 보여 준다.
+  const [merged, setMerged] = useState<{ edits: string; url: string }>()
+  const textOnly = !!service && sceneChange(parts, service.originals) === "text"
+  async function showMerged(list: Part[], key: string | null) {
+    if (!key || !server.current || sceneChange(list, server.current.originals) !== "text" || merged?.edits === editsOf(list)) return
+    try {
+      const response = await fetch(editedFile(frame.id, key, "webp"))
+      if (!response.ok) return
+      const url = URL.createObjectURL(await response.blob())
+      await loadImage(url)
+      setMerged({ edits: editsOf(list), url })
+    } catch {
+      // 받지 못하면 조각 화면을 그대로 둔다. 저장한 그림에는 영향이 없다.
+    }
+  }
+  useEffect(() => () => {
+    if (merged) URL.revokeObjectURL(merged.url)
+  }, [merged])
   const sceneOf = (list: Part[]) =>
     JSON.stringify({
       version: version.current,
@@ -251,6 +272,7 @@ export default function ObjectCanvas({
         savedKey.current = await server.current.save(sceneOf(list), leaving)
         stored.current = list
         if (current.current === list) setSaving("done")
+        if (!leaving) void showMerged(list, savedKey.current)
       } catch {
         setSaving("failed")
       }
@@ -282,11 +304,16 @@ export default function ObjectCanvas({
   const keep = useRef(store)
   keep.current = store
   useEffect(() => {
-    if (!server.current || parts === stored.current) return
+    if (!server.current) return
+    if (parts === stored.current) {
+      // 다시 열었을 때는 그림 번호를 아직 모르므로 같은 배치를 한 번 저장해 받는다.
+      if (textOnly && savedKey.current === undefined) keep.current(false, true)
+      return
+    }
     setSaving("wait")
-    const timer = setTimeout(() => keep.current(), SAVE_DELAY)
+    const timer = setTimeout(() => keep.current(), textOnly ? 0 : SAVE_DELAY)
     return () => clearTimeout(timer)
-  }, [parts])
+  }, [parts]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!server.current) return
     const leave = () => {
@@ -506,6 +533,7 @@ export default function ObjectCanvas({
       ? { ...p, src: candidate, ...edit?.box }
       : p,
   )
+  const whole = textOnly && !candidate && merged?.edits === editsOf(parts) ? merged.url : ""
   const flow: Partial<DesignFlowState> = {
     canvasPosterRef: root,
     editorTab: "logo",
@@ -548,7 +576,16 @@ export default function ObjectCanvas({
         !parts.length ? (
           <img src={frame.url} alt="최초 포스터" style={{ width: "100%" }} />
         ) : (
-          display
+          <>
+          {whole && (
+            <img
+              src={whole}
+              alt="새 글자를 넣은 포스터"
+              draggable={false}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+            />
+          )}
+          {display
             .filter((p) => p.visible)
             .map((p) => (
               <img
@@ -571,7 +608,8 @@ export default function ObjectCanvas({
                   top: (p.y + p.dy / 100) * 100 + "%",
                   width: p.w * 100 + "%",
                   height: p.h * 100 + "%",
-                  opacity: p.opacity,
+                  // 합성본을 보여 주는 동안에도 조각은 투명하게 남아, 끌기 시작하면 바로 조각 화면이 된다.
+                  opacity: whole ? 0 : p.opacity,
                   transform:
                     "rotate(" + p.angle + "deg) scale(" + p.size / 100 + ")",
                   // 옮길 수 없는 조각 위에서는 손가락으로 화면을 밀 수 있어야 한다.
@@ -589,7 +627,8 @@ export default function ObjectCanvas({
                   }),
                 }}
               />
-            ))
+            ))}
+          </>
         )}
       </div>
     ),
