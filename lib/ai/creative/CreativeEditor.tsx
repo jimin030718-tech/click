@@ -3,11 +3,12 @@
 // 완성한 포스터 편집: 처음 한 번 조각으로 나누고(유료), 그 뒤에는 저장한 조각을 엽니다.
 import { useCallback, useEffect, useRef, useState } from "react"
 import ObjectCanvas, { type EditService, type MadeEdit, type Part, type Reveal } from "./ObjectCanvas"
+import { sourceId } from "./objectTools"
 import { Icon, PosterCanvas } from "./PosterCanvas"
 import { blockedBy, call, file, Refused, sendJson, stages, waitJob, type Job, type Usage } from "./studioClient"
 import s from "./poster.module.css"
 
-type State = Pick<Part, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible" | "edit">
+type State = Pick<Part, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible" | "edit" | "locked" | "tint">
 type Project = {
   usage: Usage
   active: Job | null
@@ -135,7 +136,7 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
     const originals: Part[] = parts.map((part) => ({ ...part, src: file(poster.id, `part-${part.id}.png`) }))
     const edits = madeEdits(poster.id, project)
     const restored = project.scene?.parts.flatMap((state) => {
-      const part = originals.find((item) => item.id === state.id)
+      const part = originals.find((item) => item.id === sourceId(state.id))
       if (!part) return []
       const edit = edits.find((item) => item.key === state.edit)
       return [{ ...part, ...(edit && { ...edit.box, src: edit.src }), ...state }]
@@ -172,7 +173,8 @@ export default function CreativeEditor({ poster, close }: { poster: Job; close: 
       },
       resume: project.active?.kind === "text" ? () => finishText(project.active!) : undefined,
       save: async (scene, leaving) => {
-        await sendJson("/projects/" + poster.id, scene, { method: "PUT", keepalive: leaving })
+        const result = await sendJson<{ edited: string | null }>("/projects/" + poster.id, scene, { method: "PUT", keepalive: leaving })
+        return result.edited
       },
     }
     return (

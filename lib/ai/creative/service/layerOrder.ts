@@ -7,7 +7,7 @@ import sharp, { type Sharp } from "sharp"
 import type { SeparatedPart } from "../posterParts.mjs"
 
 /** 서로 순서를 바꿔 볼 조각. 가격과 로고는 가려지면 안 되므로 항상 맨 앞에 둡니다. */
-const MOVABLE = ["decoration", "product", "title"]
+const MOVABLE = ["decoration", "product", "companion", "title"]
 /** 상품명이 이보다 많이 가려지는 순서는 원본과 비슷해도 고르지 않습니다. */
 const MAX_HIDDEN = 0.1
 /** 글자 획 하나가 절반 넘게 가려지면 다른 글자로 읽힐 수 있습니다. */

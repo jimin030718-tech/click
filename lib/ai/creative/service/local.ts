@@ -1,5 +1,5 @@
 // 서버 전용. 파일은 public 외부에 저장하고 소유권 판단은 기존 service에 맡긴다.
-import { mkdirSync, lstatSync } from "node:fs"
+import { mkdirSync, lstatSync, readFileSync } from "node:fs"
 import {
   mkdir,
   readFile,
@@ -11,7 +11,7 @@ import {
   lstat,
 } from "node:fs/promises"
 import { join } from "node:path"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import {
   ACTIVE_MS,
   CLAIM_MS,
@@ -27,7 +27,23 @@ type Row = Job & { owner: string }
 const day = (time: number) => Math.floor((time + 9 * 3600000) / 86400000)
 
 // 각 트랜잭션은 동기적으로 끝낸다. 별도 Next worker에서도 같은 쓰기 잠금을 사용한다.
-function localLedger(path: string, once: boolean, now: () => number): Ledger {
+function localLedger(path: string, once: boolean, now: () => number, resume: boolean, approvalRoot?: string, batchFile?: string): Ledger {
+  // 작업 번호별 승인. 취소된 행도 남으므로 재시작이나 날짜 변경으로 되살아나지 않는다.
+  function approved(rows: Row[], time: number) {
+    if (!approvalRoot) return true
+    try {
+      const marker = lstatSync(join(approvalRoot, `approve-${rows.length + 1}.once`))
+      const age = time - marker.mtimeMs
+      return marker.isFile() && age >= 0 && age < 3600000
+    } catch { return false }
+  }
+  function eligible(rows: Row[], owner: string) {
+    if (!resume) return !rows.length
+    const prior = rows[0]
+    return rows.length === 1 && prior.owner === owner && prior.kind === "generate" &&
+      prior.status === "failed" && prior.reason === "plan" && prior.providerId === null &&
+      prior.costUsd === 0.0086055 && !prior.purged
+  }
   function transaction<T>(
     work: (rows: Row[], time: number) => T,
     write = false,
@@ -63,6 +79,17 @@ function localLedger(path: string, once: boolean, now: () => number): Ledger {
     const used = { generate: 0, split: 0, text: 0 }
     let spentUsd = 0,
       active: Job | null = null
+    // 통합 검증은 자정과 재시작을 넘어 승인 직전 장부 이후의 모든 시도를 합산한다.
+    let start = 0, blocked = false
+    if (batchFile) {
+      try {
+        const grant = JSON.parse(readFileSync(batchFile, "utf8"))
+        start = grant.after
+        blocked = !Number.isSafeInteger(start) || start < 1 || start > rows.length ||
+          rows[start - 1]?.project !== grant.lastProject || rows[start - 1]?.owner !== owner ||
+          !Number.isSafeInteger(grant.at) || time < grant.at || time - grant.at >= 12 * 3600000
+      } catch { blocked = true }
+    }
     for (const row of rows) {
       if (
         row.owner === owner &&
@@ -70,13 +97,21 @@ function localLedger(path: string, once: boolean, now: () => number): Ledger {
         time - row.createdAt < 25 * 3600000
       )
         active = row
-      if (day(row.createdAt) !== day(time) || row.status === "cancelled")
-        continue
-      spentUsd += row.costUsd ?? row.reservedUsd
+      if (batchFile) {
+        if (Number(row.id) <= start) continue
+        if (row.status === "unknown" || (!isUnfinished(row.status) && row.costUsd === null) ||
+            row.status === "cancelled" || row.owner !== owner) blocked = true
+        spentUsd += Math.max(row.reservedUsd, row.costUsd ?? 0)
+      } else {
+        if (day(row.createdAt) !== day(time) || row.status === "cancelled") continue
+        spentUsd += row.costUsd ?? row.reservedUsd
+      }
       if (row.owner === owner) used[row.kind]++
     }
-    if (once && rows.length) used.generate = Math.max(1, used.generate)
-    return { used, spentUsd, active }
+    if (resume) used.generate = eligible(rows, owner) ? 1 : 2
+    else if (once && rows.length) used.generate = Math.max(1, used.generate)
+    return { used, spentUsd, active, ...(approvalRoot && { approved: approved(rows, time) }),
+      ...(batchFile && { approved: !blocked }) }
   }
   const find = (rows: Row[], owner: string, id: string) =>
     rows.find((r) => r.owner === owner && r.id === id)
@@ -89,10 +124,13 @@ function localLedger(path: string, once: boolean, now: () => number): Ledger {
             (r) => r.owner === owner && r.key === input.key,
           )
           if (same) return { result: "duplicate", job: same }
-          if (once && (rows.length || input.kind !== "generate"))
+          if (approvalRoot && (input.kind !== "generate" || !approved(rows, time)))
             return { result: "limit" }
-          const { active, spentUsd, used } = totals(rows, time, owner)
-          if (active && time - active.createdAt < ACTIVE_MS)
+          if ((once || resume) && (!eligible(rows, owner) || input.kind !== "generate"))
+            return { result: "limit" }
+          const { active, spentUsd, used, approved: allowed } = totals(rows, time, owner)
+          if (batchFile && !allowed) return { result: "limit" }
+          if (active && (batchFile || time - active.createdAt < ACTIVE_MS))
             return { result: "busy" }
           if (used[input.kind] >= input.dailyLimit) return { result: "limit" }
           if (spentUsd + input.reserveUsd > input.budgetUsd + 1e-9)
@@ -264,12 +302,31 @@ export function openLocal(env: Env, base = process.cwd(), now = Date.now) {
       }
     },
   }
+  const resume = env.CLICK_CREATIVE_RESUME17 === "yes"
+  const freeform = env.CLICK_CREATIVE_FREEFORM === "yes"
+  const integration = env.CLICK_CREATIVE_INTEGRATION === "yes"
+  if (integration && (freeform || resume || env.CLICK_CREATIVE_ENGINE !== "15c" ||
+    env.CLICK_CREATIVE_LOCAL_AUDIT !== "yes" || env.CLICK_CREATIVE_DAILY_GENERATE !== "1" ||
+    env.CLICK_CREATIVE_DAILY_SPLIT !== "3" || env.CLICK_CREATIVE_DAILY_TEXT !== "6" ||
+    env.CLICK_CREATIVE_DAILY_USD !== "5")) throw Error("통합 검증 한도 설정 오류")
+  if (freeform && (resume || env.CLICK_CREATIVE_ENGINE !== "15c" || env.CLICK_CREATIVE_LOCAL_AUDIT !== "yes"))
+    throw Error("자유 입력 모드 설정 오류")
+  const ledger = localLedger(join(root, "jobs.sqlite"), env.CLICK_CREATIVE_LOCAL_ONCE === "yes", now, resume,
+    freeform ? root : undefined, integration ? join(root, "integration17.json") : undefined)
   return {
     storage,
-    ledger: localLedger(
-      join(root, "jobs.sqlite"),
-      env.CLICK_CREATIVE_LOCAL_ONCE === "yes",
-      now,
-    ),
+    resume17: resume ? async (memo: string) => {
+      const prior = await ledger.get(env.CLICK_CREATIVE_ALLOWED_USERS ?? "", "1")
+      if (!prior) throw Error("기획 소유자 불일치")
+      const data = await readFile(join(root, "actual17.json"))
+      if (createHash("sha256").update(data).digest("hex") !== "c8bcb674340030d99cf5e377ee494a27ddc3d15a9051555d98a10218508cce40")
+        throw Error("기획 변경")
+      const saved = JSON.parse(data.toString())
+      const report = JSON.parse(await readFile(join(await directory(prior.project), "planning.json"), "utf8"))
+      if (!saved.plan || saved.memo !== memo || JSON.stringify(saved.plan) !== JSON.stringify(report.plan))
+        throw Error("원본 기획 불일치")
+      return saved.plan
+    } : undefined,
+    ledger,
   }
 }

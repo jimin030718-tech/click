@@ -13,7 +13,7 @@ import sharp from "sharp"
 import { posterParts, separatePoster, type SeparatedPart } from "../posterParts.mjs"
 import {
   chooseBox, editable, ensureOnlyInside, inspectReveal, inspectText, parseScene, placeText, readScene, textInput,
-  textPrompt, type Box, type EditBase, type TextEditImage, type TextId, type Verdict, type Wide,
+  styleRequest, textPrompt, type Box, type EditBase, type TextEditImage, type TextId, type Verdict, type Wide,
 } from "../textEdit.mjs"
 import { renderScene } from "../textProof.mjs"
 import { imageRequest, separateRequest, StudioError } from "../transport.mjs"
@@ -51,6 +51,7 @@ type StoredRequest = {
   ratio: number
   wide: Pick<Wide, "box" | "align"> | null
   scene: string
+  prompt: string
 }
 type TextOrder = { part: unknown; value: unknown; scene: unknown }
 
@@ -122,14 +123,24 @@ async function openBase(storage: CreativeStorage, project: string, layers: Layer
 /** 유료 호출 전 무료 검사. 저장하거나 예약하지 않습니다. */
 export async function checkText(storage: CreativeStorage, project: string, layers: Layers, order: TextOrder) {
   const part = order.part
-  if (part !== "price" && part !== "title") throw new InputError("가격이나 상품명을 먼저 골라 주세요.")
+  if (part !== "price" && part !== "title" &&
+    !((part === "product" || part === "companion" || part === "decoration") && styleRequest(order.value)))
+    throw new InputError("가격이나 상품명을 골라 주세요. 상품과 장식은 스타일만 바꿀 수 있어요.")
+  if (typeof order.value !== "string" || order.value.length > 80)
+    throw new InputError("수정할 내용을 80자 이내로 적어 주세요.")
   const sceneText = text(order.scene, 10_000)
   const base = await openBase(storage, project, layers, sceneText, true)
   return friendly(async () => {
-    if (!layers.parts.some((item) => item.id === part))
-      throw new InputError(`이 포스터에는 따로 나눈 ${editable[part].name}이 없어요.`)
+    if (!layers.parts.some((item) => item.id === part)) {
+      const label = part === "price" || part === "title" ? editable[part].name : "그림"
+      throw new InputError(`이 포스터에는 따로 나눈 ${label}이 없어요.`)
+    }
     const scene = await readScene(base, part, sceneText)
-    const checked = await inspectText(base, part, text(order.value, 60), scene)
+    const selected = JSON.parse(sceneText).parts.find((state: { id: string }) => state.id === part)
+    if (selected.locked) throw new InputError("잠금을 풀고 수정해 주세요.")
+    if (selected.edit && styleRequest(order.value))
+      throw new InputError("스타일은 처음 분리한 그림에서 바꿔요. 원래 그림을 선택한 뒤 요청해 주세요.")
+    const checked = await inspectText(base, part, text(order.value, 80), scene)
     return { part: part as TextId, base, sceneText, checked }
   })
 }
@@ -143,10 +154,11 @@ export function agreeText(
   return friendly(() => {
     const wide = chooseBox(checked, text(answer.fit, 10), text(answer.agreed, 500))
     if (checked.ghost.verdict !== "clear" && answer.ghostConfirmed !== "yes")
-      throw new InputError("글자를 숨긴 자리에 이전 글자가 남아 있지 않은지 먼저 확인해 주세요.")
+      throw new InputError("숨긴 자리에 이전 글자나 그림이 남아 있지 않은지 먼저 확인해 주세요.")
     const { value, previous, ratio } = checked
     const request: StoredRequest = {
       id: part, value, previous, ratio, wide: wide && { box: wide.box, align: wide.align }, scene: sceneText,
+      prompt: textPrompt(part, value, previous, wide !== null),
     }
     return { base, request }
   })
@@ -161,8 +173,8 @@ export async function saveScene(storage: CreativeStorage, project: string, layer
   const known = Object.fromEntries(edits.flatMap(([id, edit]) => (edit ? [[id, { id: edit.id }]] : [])))
   await friendly(() => parseScene({ parts: layers.parts, edits: known }, body))
   const { version, parts } = JSON.parse(body)
-  const states = parts.map(({ id, dx, dy, size, angle, opacity, visible, edit }: Record<string, unknown>) => ({
-    id, dx, dy, size, angle, opacity, visible, edit,
+  const states = parts.map(({ id, dx, dy, size, angle, opacity, visible, edit, locked, tint }: Record<string, unknown>) => ({
+    id, dx, dy, size, angle, opacity, visible, edit, locked, tint,
   }))
   await storage.save(project, "scene.json", JSON.stringify({ version, parts: states }), { replace: true })
 }
@@ -188,7 +200,7 @@ export async function settleOrder(storage: CreativeStorage, project: string, lay
   return settled
 }
 
-type SceneState = Pick<StoredPart, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible"> & { edit?: string }
+type SceneState = Pick<StoredPart, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible"> & { edit?: string; locked?: boolean; tint?: string }
 // 그리는 방법을 바꾸면 올립니다. 저장해 둔 미리보기를 다시 만듭니다.
 const RENDER_VERSION = 1
 
@@ -203,7 +215,7 @@ export async function openEdited(storage: CreativeStorage, project: string) {
     layers.parts.every((part, i) => {
       const now = scene.parts[i]
       return (
-        now.id === part.id && now.visible && now.edit === undefined && now.size === 100 && now.opacity === 1 &&
+        now.id === part.id && now.visible && !now.tint && now.edit === undefined && now.size === 100 && now.opacity === 1 &&
         !now.dx && !now.dy && now.angle % 360 === 0
       )
     })
@@ -238,10 +250,18 @@ export const posterPreview = (poster: Buffer) =>
 export function editSteps({
   queue,
   storage,
+  audit = false,
 }: {
   queue: ReturnType<typeof createFalQueue>
   storage: CreativeStorage
+  audit?: boolean
 }) {
+  // 로컬 개발 기록 전용. 전송 URL이나 사용자 인증 정보는 보관하지 않는다.
+  const record = async (job: Job, file: string, value: unknown) => {
+    if (!audit) return
+    const data = Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2)
+    await storage.save(job.project, `${job.kind}-${job.id}-${file}`, data, { replace: true })
+  }
   // 여기까지 오기 전의 실패는 비용이 없습니다. 접수 응답을 못 받으면 비용을 모릅니다.
   async function send(request: Parameters<typeof queue.submit>[0]) {
     try {
@@ -270,19 +290,26 @@ export function editSteps({
   return {
     async submitSplit(job: Job) {
       const poster = await free(() => openPoster(job.project))
-      return send(separateRequest(uri(poster.data), posterParts(poster.copy, poster.logo)))
+      const layers = posterParts(poster.copy, poster.logo)
+      const request = separateRequest(uri(poster.data), layers)
+      await free(() => record(job, "request.json", {
+        model: request.model, layers,
+        sourceSha256: createHash("sha256").update(poster.data).digest("hex"),
+        originalSize: [poster.data.readUInt32BE(16), poster.data.readUInt32BE(20)],
+      }))
+      return send(request)
     },
 
     submitText:
       ({ base, request }: AgreedText) =>
       async (job: Job) => {
-        const { id, value, previous, wide } = request
+        const { id, prompt, wide } = request
         const { model, body } = await free(async () => {
           const part = base.parts.find((item) => item.id === id)!
           const { image, ratio } = await textInput(part, wide ? Math.round(wide.box.w * base.layerWidth) : undefined)
           // 마무리할 때 같은 배치로 검사하도록 접수 내용을 먼저 저장합니다.
           await storage.save(job.project, `edit-${job.id}-request.json`, JSON.stringify(request), { replace: true })
-          return imageRequest(textPrompt(id, value, previous, wide !== null), uri(image), {
+          return imageRequest(prompt, uri(image), {
             transparent: true,
             aspectRatio: ratio,
             thinkingLevel: "medium",
@@ -295,21 +322,32 @@ export function editSteps({
     async storeLayers(job: Job, files: Buffer[]): Promise<Reason | undefined> {
       const poster = await openPoster(job.project)
       const pixels = files.map((file) => [file.readUInt32BE(16), file.readUInt32BE(20)])
+      const diagnostics: Record<string, unknown> = { pixels }
       if (
         files.length !== posterParts(poster.copy, poster.logo).length ||
         pixels.some(([width, height]) => width * height > 6_000_000 || height < 1500) ||
         files.reduce((sum, file) => sum + file.length, 0) > 30_000_000
-      )
+      ) {
+        await record(job, "report.json", { ...diagnostics, error: "조각 개수·크기·용량 불일치" })
         return "split"
+      }
+      if (audit) {
+        // registerPoster는 알파를 정리하면서 배열의 내용을 교체한다. 원본 응답부터 보존한다.
+        for (const [i, raw] of files.entries()) await record(job, `${i}.png`, raw)
+      }
       let parts: SeparatedPart[]
       let reveal: Awaited<ReturnType<typeof inspectReveal>>
       const base = { ...poster, layerWidth: 0, layerHeight: 0 }
       try {
-        parts = await separatePoster(null, base, {}, () => {}, files)
+        parts = await separatePoster(null, base, diagnostics, () => {}, files)
         // 순서를 못 정해도 받은 순서로 쓸 수 있으므로 비용이 든 결과를 버리지 않습니다.
         parts = await arrangeLikePoster(poster.data, parts, base.layerWidth, base.layerHeight).catch(() => parts)
         reveal = await inspectReveal({ ...base, parts })
-      } catch {
+      } catch (error) {
+        const reason = error instanceof Error &&
+          /^(재합성 차이|크기 불일치|배경 투명|전경 알파 오류|필수 객체|중복 객체)/.test(error.message)
+          ? error.message : "분리 검사 실패"
+        await record(job, "report.json", { ...diagnostics, error: reason })
         return "split" // 재합성이 원본과 다르거나 투명도가 맞지 않음
       }
       const png = (value: string) => Buffer.from(value.slice(value.indexOf(",") + 1), "base64")
@@ -330,6 +368,11 @@ export function editSteps({
           Object.entries(reveal).map(([id, { name, verdict, image }]) => [id, { name, verdict, image: Boolean(image) }]),
         ),
       }
+      await record(job, "report.json", {
+        ...diagnostics,
+        order: layers.parts,
+        reveal: Object.fromEntries(Object.entries(reveal).map(([id, { image: _image, ...metrics }]) => [id, metrics])),
+      })
       // 이 파일이 있으면 분리가 끝난 것이므로 마지막에 저장합니다.
       await storage.save(job.project, "layers.json", JSON.stringify(layers), replace)
     },
@@ -341,6 +384,7 @@ export function editSteps({
       ])
       if (!layers || !request || !raw || others.length) return "text"
       const { id, value, previous, ratio, wide } = request
+      await record(job, "model.png", raw)
       const base = await openBase(storage, job.project, layers, request.scene, false)
       let placed: Awaited<ReturnType<typeof placeText>>
       try {
@@ -351,6 +395,10 @@ export function editSteps({
         return "text" // 배경이 남았거나, 잘렸거나, 비율이 다르거나, 자리 밖이 바뀜
       }
       const { x, y, w, h } = placed.edit
+      const { changedOutside, changedInside } = placed.difference
+      await record(job, "report.json", {
+        id, value, previous, changedOutside, changedInside, area: placed.area, warnings: placed.result.warnings,
+      })
       const edit: StoredEdit = {
         version: 1, id, value, previous, box: { x, y, w, h }, warnings: placed.result.warnings,
       }

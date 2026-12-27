@@ -7,8 +7,11 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { Frame, Rect } from "./PosterCanvas"
 import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPanel"
 import type { Layer } from "./editorBridge"
+import { duplicate, isCopy, labelFor, localChange, MAX_PARTS, offsetBy, pristine, reorder, sourceId } from "./objectTools"
+import { editedFile, file } from "./studioClient"
 import { inkContrast, inkShare, priceNotes, type PriceLook } from "./priceLook"
 import s from "./poster.module.css"
+import c from "./objectTools.module.css"
 
 export type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visible"> & {
   src: string
@@ -17,6 +20,8 @@ export type Part = Pick<Layer, "id" | "x" | "y" | "w" | "h" | "opacity" | "visib
   size: number
   dx: number
   dy: number
+  locked?: boolean
+  tint?: string
   // 적용한 글자 수정의 서버 번호
   edit?: string
 }
@@ -41,7 +46,7 @@ export type EditService = {
   change: (fields: Record<string, string>) => Promise<MadeEdit>
   /** 새로고침 전에 접수한 글자 작업 */
   resume?: () => Promise<MadeEdit>
-  save: (scene: string, leaving: boolean) => Promise<void>
+  save: (scene: string, leaving: boolean) => Promise<string | null>
 }
 const SAVE_DELAY = 5000
 
@@ -97,8 +102,20 @@ async function paint(parts: Part[], width: number, height: number, load = loadIm
         100,
     )
     ctx.globalAlpha = p.opacity
+    let layer: CanvasImageSource = img
+    if (p.tint) {
+      const tile = document.createElement("canvas")
+      tile.width = img.naturalWidth
+      tile.height = img.naturalHeight
+      const ink = tile.getContext("2d")!
+      ink.drawImage(img, 0, 0)
+      ink.globalCompositeOperation = "source-in"
+      ink.fillStyle = p.tint
+      ink.fillRect(0, 0, tile.width, tile.height)
+      layer = tile
+    }
     ctx.drawImage(
-      img,
+      layer,
       (-p.w * c.width) / 2,
       (-p.h * c.height) / 2,
       p.w *
@@ -130,13 +147,17 @@ async function measurePrice(parts: Part[], frame: Frame, load: typeof loadImage)
 
 async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") {
   const c = await paint(parts, frame.width, frame.height)
-  const a = document.createElement("a")
   const blob = await new Promise<Blob>((resolve, reject) =>
     c.toBlob(
       (b) => (b ? resolve(b) : reject(Error("PNG 변환 실패"))),
       "image/png",
     ),
   )
+  saveBlob(blob, name)
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const a = document.createElement("a")
   a.href = URL.createObjectURL(blob)
   a.download = name
   document.body.append(a)
@@ -162,6 +183,8 @@ export default function ObjectCanvas({
     [selected, select] = useState("product")
   const [undo, stack] = useState<Part[][]>([]),
     [compare, toggle] = useState(false)
+  const [redo, forward] = useState<Part[][]>([])
+  const [zoom, magnify] = useState(100)
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [consent, agree] = useState(false)
@@ -174,6 +197,7 @@ export default function ObjectCanvas({
     [showBefore, peek] = useState(false),
     [checked, check] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const savedKey = useRef<string | null | undefined>(undefined)
   // 휴대폰을 돌리는 등 포스터 크기가 바뀌면 다시 그려 선택 상자를 맞춥니다.
   const [, redraw] = useState(0)
   useEffect(() => {
@@ -195,7 +219,7 @@ export default function ObjectCanvas({
   const sceneOf = (list: Part[]) =>
     JSON.stringify({
       version: version.current,
-      parts: list.map(({ id, dx, dy, size, angle, opacity, visible, edit }) => ({
+      parts: list.map(({ id, dx, dy, size, angle, opacity, visible, edit, locked, tint }) => ({
         id,
         dx,
         dy,
@@ -204,14 +228,16 @@ export default function ObjectCanvas({
         opacity,
         visible,
         edit,
+        locked,
+        tint,
       })),
     })
-  function store(leaving = false) {
+  function store(leaving = false, needKey = false) {
     const run = async () => {
       const list = current.current
-      if (!server.current || list === stored.current) return
+      if (!server.current || (list === stored.current && (!needKey || savedKey.current !== undefined))) return
       try {
-        await server.current.save(sceneOf(list), leaving)
+        savedKey.current = await server.current.save(sceneOf(list), leaving)
         stored.current = list
         if (current.current === list) setSaving("done")
       } catch {
@@ -220,6 +246,27 @@ export default function ObjectCanvas({
     }
     // 화면을 떠날 때는 기다릴 수 없어 바로 보냅니다.
     return leaving ? run() : (queue.current = queue.current.then(run))
+  }
+  async function exportPoster() {
+    if (!service || !proofread || locked) return
+    wait(true)
+    fail("")
+    try {
+      const original = pristine(parts, service.originals)
+      if (!original) {
+        await store(false, true)
+        if (stored.current !== parts || !savedKey.current) throw Error()
+      }
+      // 결과 화면과 편집 화면에서 같은 고해상도 원본 또는 같은 버전의 서버 합성본을 받는다.
+      const url = original ? file(frame.id, "poster.png") : editedFile(frame.id, savedKey.current!, "png")
+      const response = await fetch(url, { cache: "no-store" })
+      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) throw Error()
+      saveBlob(await response.blob(), "CLICK-poster.png")
+    } catch {
+      fail("현재 배치의 PNG를 받지 못했어요. 저장 상태와 연결을 확인해 주세요.")
+    } finally {
+      wait(false)
+    }
   }
   const keep = useRef(store)
   keep.current = store
@@ -238,6 +285,10 @@ export default function ObjectCanvas({
     return () => document.removeEventListener("visibilitychange", leave)
   }, [])
   function propose(made: MadeEdit) {
+    if (!current.current.some(p => p.id === made.part && p.visible && !p.locked)) {
+      info("수정 결과를 보관했어요. 해당 조각을 표시하고 잠금을 푼 뒤 만들어 둔 결과에서 확인하세요.")
+      return
+    }
     select(made.part)
     preview(made.src)
     setEdit(made)
@@ -264,11 +315,8 @@ export default function ObjectCanvas({
       select(id)
     }
   }
-  const active = parts.find(
-    (p) =>
-      p.id ===
-      selected,
-  )
+  const active = parts.find((p) => p.id === selected)
+  const index = active ? parts.indexOf(active) : -1
   // 옮기거나 숨기거나 지워서 뒤가 드러난 객체 중 검사를 통과하지 못한 것
   const exposed = Object.entries(reveal).filter(([id, item]) => {
     if (item.verdict === "clear") return false
@@ -285,17 +333,79 @@ export default function ObjectCanvas({
   })
   const locked = busy || !!candidate || compare
   // 서버가 원본과 비교해 정한 앞뒤 순서. 저장한 배치는 사용자가 누를 때만 바꿉니다.
-  const rank = (p: Part) => service?.originals.findIndex((item) => item.id === p.id) ?? 0
+  const rank = (p: Part) => service?.originals.findIndex((item) => item.id === sourceId(p.id)) ?? 0
   const ordered = [...parts].sort((a, b) => rank(a) - rank(b))
   const outOfOrder = ordered.some((p, i) => p !== parts[i])
   function remember() {
     version.current++
+    setProofread(false)
+    forward([])
     stack((list) => [...list.slice(-29), parts])
   }
   function commit(next: Part[]) {
+    if (parts === next) return
     remember()
     set(next)
   }
+  function restore(next: Part[]) {
+    version.current++
+    setProofread(false)
+    set(next)
+    if (!next.some(p => p.id === selected)) choose(next.at(-1)?.id ?? "background")
+  }
+  function back() {
+    if (locked || !undo.length) return
+    forward([...redo, parts])
+    stack(undo.slice(0, -1))
+    restore(undo.at(-1)!)
+  }
+  function again() {
+    if (locked || !redo.length) return
+    stack([...undo, parts])
+    forward(redo.slice(0, -1))
+    restore(redo.at(-1)!)
+  }
+  function remove() {
+    if (!active || active.locked || selected === "background" || locked) return
+    commit(parts.filter(p => p !== active))
+    choose("background")
+  }
+  function copyPart() {
+    if (!active || locked) return
+    const item = duplicate(parts, active)
+    if (!item) return
+    commit([...parts.slice(0, index + 1), item, ...parts.slice(index + 1)])
+    choose(item.id)
+  }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (locked || e.defaultPrevented || e.isComposing ||
+          (e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable]"))) return
+      if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase()
+        if (key === "z" || key === "y") {
+          e.preventDefault()
+          if (key === "y" || e.shiftKey) again()
+          else back()
+        }
+        return
+      }
+      if (!active?.visible || active.locked || selected === "background" || e.altKey) return
+      if (e.key === "Delete") {
+        e.preventDefault()
+        remove()
+        return
+      }
+      const step = e.shiftKey ? 10 : 1
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0
+      if (!dx && !dy) return
+      e.preventDefault()
+      patch(offsetBy(active, dx, dy, frame))
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  })
   function patch(values: Partial<Part>) {
     commit(
       parts.map((p) =>

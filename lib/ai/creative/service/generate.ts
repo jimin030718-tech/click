@@ -3,6 +3,7 @@
 // 유료 호출은 submit 안에서만, 기획 1회와 이미지 1회입니다. 마무리는 몇 번을 다시 해도 비용이 들지 않습니다.
 import { downloadFalResult, FalResultDownloadError } from "@/lib/ai/downloadFalResult"
 import { liveCampaign } from "../liveCampaign.mjs"
+import { createHash } from "node:crypto"
 import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
 import { editSteps, posterPreview } from "./edit"
@@ -20,6 +21,7 @@ const add = (a: number | null | undefined, b: number | null) =>
   typeof a === "number" && typeof b === "number" ? Number((a + b).toFixed(9)) : null
 
 export function createGenerator({
+  resume17,
   engine = "legacy",
   audit = false,
   falKey,
@@ -29,6 +31,7 @@ export function createGenerator({
   now = Date.now,
 }: {
   audit?: boolean
+  resume17?: (memo: string) => Promise<unknown>
   engine?: "legacy" | "15c"
   falKey: string
   storage: CreativeStorage
@@ -37,7 +40,7 @@ export function createGenerator({
   now?: () => number
 }) {
   const queue = createFalQueue(falKey, send)
-  const edits = editSteps({ queue, storage })
+  const edits = editSteps({ queue, storage, audit })
 
   // 받은 그림을 검사하고 저장합니다. 쓸 수 없는 그림이면 이유를 돌려주고, 저장소 오류는 그대로 던집니다.
   async function storePoster(job: Job, [poster, ...others]: Buffer[]): Promise<Reason | undefined> {
@@ -57,7 +60,7 @@ export function createGenerator({
 
     submit: (input: CreativeInput) => async (job: Job) => {
       const usage = { llmCalls: 0, imageCalls: 0, layerCalls: 0 } as Parameters<typeof campaign>[0]["usage"]
-      const report: Record<string, unknown> = {}
+      const report: Record<string, unknown> = audit ? { memo: input.memo, copy: input.copy } : {}
       const saveReport = async () => {
         if (audit) await storage.save(job.project, "planning.json", JSON.stringify({
           ...report, usage, elapsedMs: now() - job.createdAt
@@ -72,8 +75,12 @@ export function createGenerator({
         return usage.http && usage.http >= 400 && usage.http !== 408 && usage.http !== 422 ? 0 : null
       }
       try {
+        const savedPlan = await resume17?.(input.memo)
+        if (resume17 && (!savedPlan || !audit || engine !== "15c" || input.photo || input.logo))
+          throw new CreativeJobError(0, "plan")
         const plan = engine === "15c" ? liveCampaign : campaign
         await plan({
+          ...(resume17 && { savedPlan }),
           config: { fal: falKey, keepRequests: false },
           memo: input.memo,
           copy,
@@ -83,16 +90,21 @@ export function createGenerator({
           send,
           stage: () => {},
           save: (name, value) => {
-            if (audit && (name === "plan" || name === "review")) report[name] = value
+            if (audit && ["heliumRaw", "plan", "review"].includes(name)) report[name] = value
           },
           onCopy: (text) => {
             copy = text
           },
           async deliver(request) {
+            if (resume17) {
+              if (createHash("sha256").update(JSON.stringify(request)).digest("hex") !== "f4d5bb8bc7f6557181f53618e39a57bd7209f1748b19154dc0b483d236615cf8")
+                throw new CreativeJobError(0, "plan")
+            }
             // 저장소가 고장 났으면 더 비싼 이미지 호출 전에 멈춥니다.
             try {
               if (audit) {
                 report.prompt = request.body.prompt
+                if (!input.photo && !input.logo) report.request = request
                 await saveReport()
               }
               await storage.save(job.project, "project.json", JSON.stringify({ version: 1, copy, logo: Boolean(input.logo) }))
@@ -115,7 +127,8 @@ export function createGenerator({
         if (error instanceof CreativeJobError) throw error
         const text = error instanceof Error ? error.message : ""
         const planned = usage.falLlmCostUSD !== undefined
-        throw new CreativeJobError(planUsd(), !planned ? "provider" : text.includes("직접 지정") ? "copy" : "plan")
+        throw new CreativeJobError(planUsd(), !planned ? "provider" : text.includes("직접 지정") ? "copy" :
+          text.includes("사실") ? "facts" : "plan")
       }
       if (!providerId) throw new CreativeJobError(null, "unclear")
       return { providerId, planUsd: planUsd() }
@@ -157,8 +170,10 @@ export function createGenerator({
           return false
       }
       const costUsd = add(job.planUsd, result.costUsd)
-      if (audit && job.kind === "generate") {
-        await storage.save(job.project, "usage.json", JSON.stringify({
+      if (audit) {
+        const name = job.kind === "generate" ? "usage.json" : `usage-${job.id}.json`
+        await storage.save(job.project, name, JSON.stringify({
+          kind: job.kind,
           planUsd: job.planUsd, imageUsd: result.costUsd, costUsd, elapsedMs: now() - job.createdAt,
           tokens: result.tokens
         }, null, 2), { replace: true }).catch(() => {})

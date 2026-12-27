@@ -1,6 +1,6 @@
 import type { SeparatedPart } from "./posterParts.mjs"
 type Bytes = Buffer<ArrayBufferLike>
-export type TextId = "price" | "title"
+export type TextId = "price" | "title" | "product" | "companion" | "decoration"
 export type Box = Record<"x" | "y" | "w" | "h", number>
 export type Verdict = "clear" | "suspected" | "unknown"
 export type TextEditImage = Box & { id: string; src: string }
@@ -29,7 +29,8 @@ export type Checked = {
   ratio: number
   wide: Wide | null
 }
-export const editable: Record<TextId, { slot: string; name: string }>
+export const editable: Record<"price" | "title", { slot: string; name: string }>
+export function styleRequest(value: unknown): boolean
 export function parseScene(
   base: { parts: { id: string }[]; edits?: Record<string, { id: string }> },
   text: string,
@@ -53,5 +54,6 @@ export function placeText(options: {
   result: { image: Bytes; warnings: string[] }
   edit: TextEditImage
   difference: { changedInside: number; changedOutside: number }
+  area: { x: number; y: number; width: number; height: number }
 }>
 export function ensureOnlyInside(difference: { changedInside: number; changedOutside: number }): void

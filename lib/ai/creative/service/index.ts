@@ -20,6 +20,7 @@ export const creativeService = createCreativeService({
   storage: () => local?.storage ?? createStorage(process.env, undefined, memory),
   generator: (storage) =>
     createGenerator({
+      resume17: local?.resume17,
       audit: Boolean(local && process.env.CLICK_CREATIVE_LOCAL_AUDIT === "yes"),
       engine: process.env.CLICK_CREATIVE_ENGINE === "legacy" ? "legacy" : "15c",
       falKey: process.env.FAL_KEY ?? "",

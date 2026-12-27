@@ -56,6 +56,7 @@ export type ReserveResult =
   | { result: "busy" | "limit" | "budget" }
 
 export type Usage = {
+  approved?: boolean
   used: Record<CreativeKind, number>
   spentUsd: number
   /** 아직 끝나지 않은 최근 작업. 오래 멈춘 작업도 마저 확인할 수 있게 포함합니다. */

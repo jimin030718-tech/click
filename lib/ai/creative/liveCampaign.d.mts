@@ -1,2 +1,2 @@
 import type { campaign } from "./campaign.mjs"
-export declare const liveCampaign: typeof campaign
+export declare function liveCampaign(options: Parameters<typeof campaign>[0] & { savedPlan?: unknown }): Promise<void>
