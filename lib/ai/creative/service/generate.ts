@@ -93,6 +93,8 @@ export function createGenerator({
           stage: () => {},
           save: (name, value) => {
             if (name === "review") review = value
+            // 규칙으로 바꾼 항목의 종류만 남깁니다. 사용자 글은 남기지 않습니다.
+            if (name === "reader" && (value as string[]).length) console.warn("creative reader fallback", { kinds: value })
             if (audit && ["heliumRaw", "plan", "review"].includes(name)) report[name] = value
           },
           onCopy: (text) => {

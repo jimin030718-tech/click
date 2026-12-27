@@ -414,7 +414,7 @@ export default function CreativeStudio() {
                 onChange={(e) => setMemo(e.target.value)}
                 required
                 maxLength={2000}
-                placeholder="예) 파스타 15,000원, 빈티지한 이탈리아 식당 느낌으로 만들어 주세요."
+                placeholder="카페 온담이에요. 겨울 신메뉴 생딸기라떼 6500원, 매일 10시부터 9시까지 해요. 산뜻하게 만들어 주세요."
               />
               <div className={s.attachments}>
                 <Attachment label="상품 사진" value={photo} change={setPhoto} fail={setError} />

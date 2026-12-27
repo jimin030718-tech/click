@@ -1,5 +1,6 @@
 // 화면에서 온 입력 검사. ⚠️ 서버 코드에서만 import 하세요.
 import { interpret } from "../brief.mjs"
+import { hasSubject } from "../reader.mjs"
 import sharp from "sharp"
 
 // Vercel 이 받는 요청은 4.5MB 까지입니다. 화면에서 사진을 미리 줄여 보냅니다.
@@ -50,7 +51,8 @@ async function image(value: FormDataEntryValue | null) {
   }
 }
 
-export async function readInput(request: Request, legacy = false): Promise<CreativeInput> {
+/** reader: "ai"면 비어 있는 문구 칸을 막지 않고 copy를 빈 글로 넘깁니다. 기획 AI가 문구를 고릅니다. */
+export async function readInput(request: Request, legacy = false, reader: "ai" | "rules" = "rules"): Promise<CreativeInput> {
   const length = Number(request.headers.get("content-length"))
   if (!length || length > MAX_BODY_BYTES) throw new InputError("사진 용량이 너무 커요. 더 작은 사진으로 바꿔 주세요.")
   let form: FormData
@@ -73,6 +75,8 @@ export async function readInput(request: Request, legacy = false): Promise<Creat
     copy ||= literalCopy(memo)
     if (!copy && /할인|증정|특가|기간|%|\d+원[\s\S]*\d+원/.test(memo))
       throw new InputError("가격이 여러 개이거나 행사 조건이 있어요. ‘포스터에 꼭 넣을 문구’에 한 줄씩 적어 주세요.")
+  } else if (reader === "ai" && !written) {
+    if (!hasSubject(memo)) throw new InputError("어떤 메뉴나 가게를 알릴지 적어 주세요. 예: 생딸기라떼 6500원")
   } else {
     const brief = interpret(memo, written)
     if (brief.error !== undefined) throw new InputError(brief.error)

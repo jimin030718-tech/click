@@ -306,7 +306,11 @@ export function createCreativeService({
         if (!user.ok) return user
         const storage = openStorage()
         if (!isReady(env) || !storage || !openGenerator) return deny("not-ready")
-        const input = await readInput(request, env.CLICK_CREATIVE_ENGINE === "legacy")
+        const input = await readInput(
+          request,
+          env.CLICK_CREATIVE_ENGINE === "legacy",
+          env.CLICK_CREATIVE_READER === "rules" ? "rules" : "ai",
+        )
         if (localEnabled(env) && env.CLICK_CREATIVE_INTEGRATION === "yes" && (input.photo || input.logo))
           throw new InputError("이번 검증에서는 외부 사진 전송이 잠겨 있어요. 첨부를 제거해 주세요.")
         return service.start(request, { kind: "generate", key: input.key }, openGenerator(storage).submit(input))
