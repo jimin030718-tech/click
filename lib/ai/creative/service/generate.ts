@@ -99,9 +99,9 @@ export function createGenerator({
             copy = text
           },
           async deliver(request) {
-            // 위험한 문장을 빼고 계속할 때도 이유를 남깁니다. 분류와 검사어만 나갑니다.
-            if ((review as { dropped?: string[] } | undefined)?.dropped?.length)
-              console.warn("creative plan trimmed", { reasons: planFailureReasons(review, "") })
+            // 기획 글을 고쳐서 계속할 때도 이유를 남깁니다. 분류와 검사어만 나갑니다.
+            const reasons = planFailureReasons(review, "")
+            if (reasons) console.warn("creative plan trimmed", { reasons })
             if (resume17) {
               if (createHash("sha256").update(JSON.stringify(request)).digest("hex") !== "f4d5bb8bc7f6557181f53618e39a57bd7209f1748b19154dc0b483d236615cf8")
                 throw new CreativeJobError(0, "plan")

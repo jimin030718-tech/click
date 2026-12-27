@@ -15,6 +15,8 @@ const labels = new Map(Object.entries({
   "기획 형식 오류": "format",
   "미확인 상품 사실": "product-claim",
   "입력 예산 초과": "too-long",
+  "가격 없는 요청": "no-price",
+  "fallback": "fallback",
   "표시 문구를 직접 지정해 주세요.": "title-or-price",
 }))
 // 걸린 단어까지 남겨도 되는 분류. hidden-copy 는 포스터 문구일 수 있어 분류만 남깁니다.
@@ -38,5 +40,5 @@ export function planFailureReasons(review: unknown, message: string) {
   const all = [...new Set((message && !issues.length ? [message] : found).map(short))]
   // "unverified:offer"가 있으면 "unverified"는 군더더기입니다.
   const reasons = all.filter((reason) => !all.some((other) => other.startsWith(reason + ":")))
-  return reasons.slice(0, 10).join(", ")
+  return reasons.slice(0, 12).join(", ")
 }
