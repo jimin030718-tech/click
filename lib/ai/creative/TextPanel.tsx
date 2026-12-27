@@ -61,8 +61,9 @@ export function TextReportView({ report, simple = false }: { report: TextReport;
   return (
     <ul className={s.report}>
       <li>
-        {report.previous ? report.previous + " → " : ""}
-        {report.value}
+        {report.previous === report.value
+          ? report.value + " · 같은 문구로 다시 그렸어요"
+          : (report.previous ? report.previous + " → " : "") + report.value}
       </li>
       <li>
         {simple
@@ -111,6 +112,7 @@ export default function TextPanel({
   const [value, write] = useState(""),
     [check, setCheck] = useState<Check>(),
     [fit, choose] = useState<"" | "keep" | "wide">(""),
+    [redraw, setRedraw] = useState(false),
     [clean, confirmClean] = useState(false),
     [consent, agree] = useState(false)
   async function call(work: () => Promise<void>) {
@@ -131,7 +133,7 @@ export default function TextPanel({
     choose("")
     setCheck(undefined)
     setCheck(
-      (await send("textCheck", { part: id, value, scene: scene(), consent: "" }))
+      (await send("textCheck", { part: id, value: redraw ? "" : value, redraw: redraw ? "yes" : "", scene: scene(), consent: "" }))
         .check,
     )
   }
@@ -142,6 +144,7 @@ export default function TextPanel({
         const { edit, report } = await send("text", {
           part: id,
           value: check!.value,
+          redraw: redraw ? "yes" : "",
           scene: scene(),
           fit,
           agreed: fit === "wide" ? check!.wide!.key : "",
@@ -165,7 +168,18 @@ export default function TextPanel({
   const smaller = check ? Math.round((1 - 1 / check.ratio) * 100) : 0
   return (
     <fieldset disabled={locked}>
-      <label className={s.label}>
+      <label className={s.agree}>
+        <input
+          type="checkbox"
+          checked={redraw}
+          onChange={(e) => {
+            setRedraw(e.target.checked)
+            setCheck(undefined)
+          }}
+        />
+        글자가 잘못 그려졌어요. 같은 문구로 다시 만들래요.
+      </label>
+      {!redraw && <label className={s.label}>
         {words.label}
         <input
           className={s.text}
@@ -178,19 +192,20 @@ export default function TextPanel({
             setCheck(undefined)
           }}
         />
-      </label>
+      </label>}
       {!check ? (
         <button
           className={s.secondary}
-          disabled={!value.trim()}
+          disabled={!redraw && !value.trim()}
           onClick={() => call(inspect)}
         >
-          {service ? "바꾸기 전에 미리 확인하기" : "무료 사전 검사 · 예상 비용 보기"}
+          {service ? (redraw ? "다시 만들기 전에 미리 확인하기" : "바꾸기 전에 미리 확인하기") : "무료 사전 검사 · 예상 비용 보기"}
         </button>
       ) : (
         <>
           <p className={s.help}>
-            <b>{service ? words.label : words.object}</b> · {check.previous && check.previous + " → "}
+            <b>{redraw ? "같은 문구로 다시 만들기" : service ? words.label : words.object}</b> ·{" "}
+            {check.previous && check.previous !== check.value && check.previous + " → "}
             {check.value}
             <br />
             {service
@@ -201,7 +216,7 @@ export default function TextPanel({
                 editCosts[id].label +
                 " · 1회 · 실제 금액은 호출 후 기록됩니다."}
           </p>
-          {id === "title" && (
+          {id === "title" && !redraw && (
             <p className={s.help}>
               글자만 바뀌고 상품 그림은 그대로예요. 새 이름과 그림이 맞는지
               확인하세요.
@@ -303,7 +318,7 @@ export default function TextPanel({
               }
               onClick={regenerate}
             >
-              {free ? "저장된 결과 다시 검사" : words.run}
+              {free ? "저장된 결과 다시 검사" : redraw ? "같은 문구로 다시 만들기" : words.run}
             </button>
           ) : service ? null : (
             <p className={s.help}>

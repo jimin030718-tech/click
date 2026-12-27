@@ -15,7 +15,8 @@ import {
   chooseBox, editable, ensureOnlyInside, inspectReveal, inspectText, parseScene, placeText, readScene, textInput,
   styleRequest, textPrompt, type Box, type EditBase, type TextEditImage, type TextId, type Verdict, type Wide,
 } from "../textEdit.mjs"
-import { renderScene } from "../textProof.mjs"
+import { sceneChange } from "../sceneChange"
+import { placePart, renderScene } from "../textProof.mjs"
 import { imageRequest, separateRequest, StudioError } from "../transport.mjs"
 import { QueueRejected, type createFalQueue } from "./falQueue"
 import { InputError } from "./input"
@@ -53,7 +54,7 @@ type StoredRequest = {
   scene: string
   prompt: string
 }
-type TextOrder = { part: unknown; value: unknown; scene: unknown }
+type TextOrder = { part: unknown; value: unknown; scene: unknown; redraw?: unknown }
 
 const uri = (bytes: Buffer) => "data:image/png;base64," + bytes.toString("base64")
 const text = (value: unknown, limit: number) => (typeof value === "string" ? value.slice(0, limit) : "")
@@ -140,7 +141,16 @@ export async function checkText(storage: CreativeStorage, project: string, layer
     if (selected.locked) throw new InputError("잠금을 풀고 수정해 주세요.")
     if (selected.edit && styleRequest(order.value))
       throw new InputError("스타일은 처음 분리한 그림에서 바꿔요. 원래 그림을 선택한 뒤 요청해 주세요.")
-    const checked = await inspectText(base, part, text(order.value, 80), scene)
+    // "글자가 잘못 그려졌어요"를 고른 경우에만 지금 문구 그대로 다시 만듭니다. 문구는 서버에 저장된 값으로 정합니다.
+    const redraw = order.redraw === "yes"
+    if (redraw && part !== "price" && part !== "title")
+      throw new InputError("가격과 상품명만 같은 문구로 다시 만들 수 있어요.")
+    const typed = text(order.value, 80)
+    const applied = redraw && selected.edit ? await readEdit(storage, project, selected.edit) : null
+    const now = applied && !styleRequest(applied.value) ? applied.value : ""
+    const checked = await inspectText(base, part, redraw ? now : typed, scene, { redraw })
+    if (redraw && typed.trim() && typed.replace(/\s/g, "") !== checked.value.replace(/\s/g, ""))
+      throw new InputError("같은 문구로 다시 만들 때는 문구를 바꿀 수 없어요.")
     return { part: part as TextId, base, sceneText, checked }
   })
 }
@@ -155,10 +165,10 @@ export function agreeText(
     const wide = chooseBox(checked, text(answer.fit, 10), text(answer.agreed, 500))
     if (checked.ghost.verdict !== "clear" && answer.ghostConfirmed !== "yes")
       throw new InputError("숨긴 자리에 이전 글자나 그림이 남아 있지 않은지 먼저 확인해 주세요.")
-    const { value, previous, ratio } = checked
+    const { value, previous, ratio, redraw } = checked
     const request: StoredRequest = {
       id: part, value, previous, ratio, wide: wide && { box: wide.box, align: wide.align }, scene: sceneText,
-      prompt: textPrompt(part, value, previous, wide !== null),
+      prompt: textPrompt(part, value, previous, wide !== null, redraw),
     }
     return { base, request }
   })
@@ -202,7 +212,7 @@ export async function settleOrder(storage: CreativeStorage, project: string, lay
 
 type SceneState = Pick<StoredPart, "id" | "dx" | "dy" | "size" | "angle" | "opacity" | "visible"> & { edit?: string; locked?: boolean; tint?: string }
 // 그리는 방법을 바꾸면 올립니다. 저장해 둔 미리보기를 다시 만듭니다.
-const RENDER_VERSION = 1
+const RENDER_VERSION = 2
 
 /** 저장한 편집본. 편집하지 않았거나 처음 상태로 되돌렸으면 null, 확인하지 못하면 오류입니다. */
 export async function openEdited(storage: CreativeStorage, project: string) {
@@ -210,26 +220,75 @@ export async function openEdited(storage: CreativeStorage, project: string) {
   if (!scene) return null
   const layers = await readLayers(storage, project)
   if (!layers) throw new Error("saved file missing")
-  const untouched =
-    scene.parts.length === layers.parts.length &&
-    layers.parts.every((part, i) => {
-      const now = scene.parts[i]
-      return (
-        now.id === part.id && now.visible && !now.tint && now.edit === undefined && now.size === 100 && now.opacity === 1 &&
-        !now.dx && !now.dy && now.angle % 360 === 0
-      )
-    })
-  if (untouched) return null
-  const key = createHash("sha256").update(JSON.stringify([RENDER_VERSION, scene.parts])).digest("hex").slice(0, 16)
-  return { key, scene, layers }
+  const change = sceneChange(scene.parts, layers.parts)
+  if (change === "none") return null
+  // 잠금은 그림을 바꾸지 않으므로 번호에도 넣지 않습니다.
+  const look = scene.parts.map(({ locked: _locked, ...part }) => part)
+  const key = createHash("sha256").update(JSON.stringify([RENDER_VERSION, change, look])).digest("hex").slice(0, 16)
+  return { key, scene, layers, textOnly: change === "text" }
 }
 export type Edited = NonNullable<Awaited<ReturnType<typeof openEdited>>>
 
-/** 편집 화면의 PNG 저장과 같은 크기, 같은 규칙으로 편집본을 그립니다. */
-export async function renderEdited(storage: CreativeStorage, project: string, { scene, layers }: Edited) {
+/** 편집본을 그립니다. 글자만 바꿨으면 원본 포스터에 새 글자만 넣고, 그 밖에는 조각을 모두 합칩니다. */
+export async function renderEdited(storage: CreativeStorage, project: string, { scene, layers, textOnly }: Edited) {
   const text = JSON.stringify(scene)
-  const base = await openBase(storage, project, layers, text, false)
-  return (await renderScene(parseScene(base, text).parts as SeparatedPart[], layers.width, layers.height)).image
+  const base = await openBase(storage, project, layers, text, textOnly)
+  const parts = parseScene(base, text).parts as (SeparatedPart & { edit?: string })[]
+  if (!textOnly) return (await renderScene(parts, layers.width, layers.height)).image
+  const changed = new Set(scene.parts.filter((part) => part.edit !== undefined).map((part) => part.id))
+  return textOnPoster(base.data!, layers, base.parts, parts.filter((part) => changed.has(part.id)))
+}
+
+/**
+ * 분리한 조각은 원본과 조금 다르므로, 이전 글자가 있던 자리에만 쓰고 나머지는 원본 픽셀을 그대로 둡니다.
+ * originals: 분리 직후의 모든 조각, letters: 새 글자(저장한 상자 위치)
+ */
+async function textOnPoster(poster: Buffer, layers: Layers, originals: SeparatedPart[], letters: SeparatedPart[]) {
+  const { data: out, info } = await sharp(poster).toColourspace("srgb").ensureAlpha().raw()
+    .toBuffer({ resolveWithObject: true })
+  const { width, height } = info
+  // 조각의 상자 비율에 맞춰 포스터 크기로 놓습니다.
+  const place = async (part: SeparatedPart) => {
+    const image = await sharp(Buffer.from(part.src.slice(part.src.indexOf(",") + 1), "base64"))
+      .resize(Math.max(1, Math.round(part.w * width)), Math.max(1, Math.round(part.h * height)), { fit: "fill" })
+      .png().toBuffer()
+    return placePart({ ...part, src: uri(image) }, width, height)
+  }
+  const isChanged = (part: SeparatedPart) => letters.some((letter) => letter.id === part.id)
+
+  // 바꾼 글자를 모두 뺀 합성본. 둘 다 바꿨을 때 서로의 이전 글자가 다시 나타나지 않습니다.
+  const rest = await renderScene(originals.filter((part) => !isChanged(part)), layers.width, layers.height)
+  const under = await sharp(rest.image).resize(width, height, { fit: "fill" }).ensureAlpha().raw().toBuffer()
+  for (const old of originals.filter(isChanged)) {
+    const placed = await place(old)
+    if (!placed) continue
+    // 이전 글자의 알파를 조금 넓히고 부드럽게 한 가림판
+    const alpha = Buffer.alloc(width * height)
+    const { box, data } = placed
+    for (let y = 0; y < box.height; y++)
+      for (let x = 0; x < box.width; x++)
+        alpha[(box.y + y) * width + box.x + x] = data[(y * box.width + x) * 4 + 3]
+    const soft = await sharp(alpha, { raw: { width, height, channels: 1 } })
+      .blur(Math.max(0.3, width / 160)).extractChannel(0).raw().toBuffer()
+    for (let i = 0; i < soft.length; i++)
+      if (soft[i]) over(out, i * 4, under, i * 4, Math.min(255, soft[i] * 8) / 255)
+  }
+  for (const letter of letters) {
+    const placed = await place(letter)
+    if (!placed) continue
+    const { box, data } = placed
+    for (let y = 0; y < box.height; y++)
+      for (let x = 0; x < box.width; x++)
+        over(out, ((box.y + y) * width + box.x + x) * 4, data, (y * box.width + x) * 4, 1)
+  }
+  return sharp(out, { raw: { width, height, channels: 4 } }).png().toBuffer()
+}
+
+/** 한 픽셀을 덮습니다. 덮을 것이 없으면 원래 값을 건드리지 않습니다. */
+function over(out: Buffer, i: number, top: Buffer, j: number, strength: number) {
+  const a = (top[j + 3] / 255) * strength
+  if (!a) return
+  for (let c = 0; c < 3; c++) out[i + c] = Math.round(top[j + c] * a + out[i + c] * (1 - a))
 }
 
 /** 편집본 미리보기. 같은 편집 상태로 만들어 둔 것이 있으면 다시 그리지 않습니다. fresh: 새로 저장했는지 */

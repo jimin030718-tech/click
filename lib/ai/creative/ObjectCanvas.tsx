@@ -7,7 +7,9 @@ import type { DesignFlowState } from "@/components/create/useDesignFlow"
 import type { Frame, Rect } from "./PosterCanvas"
 import TextPanel, { TextReportView, type Edit, type TextReport } from "./TextPanel"
 import type { Layer } from "./editorBridge"
+import { applyMoves, canEdit, removePart } from "./objectLock"
 import { duplicate, isCopy, labelFor, localChange, MAX_PARTS, offsetBy, pristine, reorder, sourceId } from "./objectTools"
+import { sceneChange } from "./sceneChange"
 import { editedFile, file } from "./studioClient"
 import { inkContrast, inkShare, priceNotes, type PriceLook } from "./priceLook"
 import s from "./poster.module.css"
@@ -49,6 +51,16 @@ export type EditService = {
   save: (scene: string, leaving: boolean) => Promise<string | null>
 }
 const SAVE_DELAY = 5000
+// 글자만 바뀐 배치에서 어떤 새 글자를 쓰는지
+const editsOf = (parts: Part[]) => parts.map((p) => p.edit ?? "").join()
+const ZOOM = { min: 50, max: 200, step: 25 }
+const INKS = [
+  ["검은색", "#000000"],
+  ["흰색", "#ffffff"],
+  ["빨간색", "#d3222a"],
+  ["노란색", "#ffcc00"],
+  ["파란색", "#1f4fbf"],
+]
 
 async function request(
   frame: Frame,
@@ -145,7 +157,7 @@ async function measurePrice(parts: Part[], frame: Frame, load: typeof loadImage)
   return share === null || contrast === null ? null : { width: share * price.w * price.size, contrast }
 }
 
-async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") {
+async function download(parts: Part[], frame: Frame) {
   const c = await paint(parts, frame.width, frame.height)
   const blob = await new Promise<Blob>((resolve, reject) =>
     c.toBlob(
@@ -153,7 +165,7 @@ async function download(parts: Part[], frame: Frame, name = "CLICK-layers.png") 
       "image/png",
     ),
   )
-  saveBlob(blob, name)
+  saveBlob(blob, "CLICK-layers.png")
 }
 
 function saveBlob(blob: Blob, name: string) {
@@ -185,6 +197,8 @@ export default function ObjectCanvas({
     [compare, toggle] = useState(false)
   const [redo, forward] = useState<Part[][]>([])
   const [zoom, magnify] = useState(100)
+  const [command, type] = useState(""),
+    [commandNote, answer] = useState("")
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [consent, agree] = useState(false)
@@ -216,6 +230,24 @@ export default function ObjectCanvas({
     server = useRef(service)
   current.current = parts
   server.current = service
+  // 글자만 바꿨으면 서버가 원본에 새 글자만 넣는다. 그 그림을 받아 캔버스에도 같은 모습을 보여 준다.
+  const [merged, setMerged] = useState<{ edits: string; url: string }>()
+  const textOnly = !!service && sceneChange(parts, service.originals) === "text"
+  async function showMerged(list: Part[], key: string | null) {
+    if (!key || !server.current || sceneChange(list, server.current.originals) !== "text" || merged?.edits === editsOf(list)) return
+    try {
+      const response = await fetch(editedFile(frame.id, key, "webp"))
+      if (!response.ok) return
+      const url = URL.createObjectURL(await response.blob())
+      await loadImage(url)
+      setMerged({ edits: editsOf(list), url })
+    } catch {
+      // 받지 못하면 조각 화면을 그대로 둔다. 저장한 그림에는 영향이 없다.
+    }
+  }
+  useEffect(() => () => {
+    if (merged) URL.revokeObjectURL(merged.url)
+  }, [merged])
   const sceneOf = (list: Part[]) =>
     JSON.stringify({
       version: version.current,
@@ -240,6 +272,7 @@ export default function ObjectCanvas({
         savedKey.current = await server.current.save(sceneOf(list), leaving)
         stored.current = list
         if (current.current === list) setSaving("done")
+        if (!leaving) void showMerged(list, savedKey.current)
       } catch {
         setSaving("failed")
       }
@@ -271,11 +304,16 @@ export default function ObjectCanvas({
   const keep = useRef(store)
   keep.current = store
   useEffect(() => {
-    if (!server.current || parts === stored.current) return
+    if (!server.current) return
+    if (parts === stored.current) {
+      // 다시 열었을 때는 그림 번호를 아직 모르므로 같은 배치를 한 번 저장해 받는다.
+      if (textOnly && savedKey.current === undefined) keep.current(false, true)
+      return
+    }
     setSaving("wait")
-    const timer = setTimeout(() => keep.current(), SAVE_DELAY)
+    const timer = setTimeout(() => keep.current(), textOnly ? 0 : SAVE_DELAY)
     return () => clearTimeout(timer)
-  }, [parts])
+  }, [parts]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!server.current) return
     const leave = () => {
@@ -312,6 +350,8 @@ export default function ObjectCanvas({
     ) {
       write("")
       agree(false)
+      type("")
+      answer("")
       select(id)
     }
   }
@@ -336,7 +376,25 @@ export default function ObjectCanvas({
   const rank = (p: Part) => service?.originals.findIndex((item) => item.id === sourceId(p.id)) ?? 0
   const ordered = [...parts].sort((a, b) => rank(a) - rank(b))
   const outOfOrder = ordered.some((p, i) => p !== parts[i])
+  // 슬라이더와 색 고르기는 끄는 동안 여러 번 바뀐다. 한 번 끈 것을 되돌리기 한 칸으로 묶는다.
+  const sliding = useRef("")
+  function slide(name: string, values: Partial<Part>) {
+    const key = selected + name
+    if (sliding.current !== key) {
+      patch(values)
+      sliding.current = key
+      return
+    }
+    version.current++
+    set(parts.map((p) => (p === active ? { ...p, ...values } : p)))
+  }
+  const slideEnd = {
+    onPointerUp: () => (sliding.current = ""),
+    onKeyUp: () => (sliding.current = ""),
+    onBlur: () => (sliding.current = ""),
+  }
   function remember() {
+    sliding.current = ""
     version.current++
     setProofread(false)
     forward([])
@@ -348,6 +406,7 @@ export default function ObjectCanvas({
     set(next)
   }
   function restore(next: Part[]) {
+    sliding.current = ""
     version.current++
     setProofread(false)
     set(next)
@@ -366,8 +425,8 @@ export default function ObjectCanvas({
     restore(redo.at(-1)!)
   }
   function remove() {
-    if (!active || active.locked || selected === "background" || locked) return
-    commit(parts.filter(p => p !== active))
+    if (!canEdit(active) || locked) return
+    commit(removePart(parts, active))
     choose("background")
   }
   function copyPart() {
@@ -376,6 +435,17 @@ export default function ObjectCanvas({
     if (!item) return
     commit([...parts.slice(0, index + 1), item, ...parts.slice(index + 1)])
     choose(item.id)
+  }
+  function runCommand() {
+    if (!canEdit(active) || locked) return
+    const change = localChange(active, command, frame)
+    if (!change) {
+      answer("이해하지 못했어요. “위로 20”, “10% 크게”, “15도 회전”, “빨간색으로”처럼 한 가지씩 적어 주세요.")
+      return
+    }
+    patch(change)
+    type("")
+    answer("바꿨어요.")
   }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -390,7 +460,7 @@ export default function ObjectCanvas({
         }
         return
       }
-      if (!active?.visible || active.locked || selected === "background" || e.altKey) return
+      if (!canEdit(active) || !active.visible || e.altKey) return
       if (e.key === "Delete") {
         e.preventDefault()
         remove()
@@ -463,15 +533,13 @@ export default function ObjectCanvas({
       ? { ...p, src: candidate, ...edit?.box }
       : p,
   )
+  const whole = textOnly && !candidate && merged?.edits === editsOf(parts) ? merged.url : ""
   const flow: Partial<DesignFlowState> = {
     canvasPosterRef: root,
     editorTab: "logo",
     aiPhotoJobs: [],
     selectedFinalLogo:
-      !locked &&
-      active?.visible &&
-      selected !==
-        "background"
+      !locked && canEdit(active) && active.visible
         ? selected
         : null,
     setSelectedFinalLogo: (id) => {
@@ -496,12 +564,7 @@ export default function ObjectCanvas({
           "function"
             ? update(current)
             : update
-        return list.map((p) => ({
-          ...p,
-          dx: next[p.id].x,
-          dy: next[p.id].y,
-          size: next[p.id].size,
-        }))
+        return applyMoves(list, next)
       })
     },
     preview: (
@@ -513,7 +576,16 @@ export default function ObjectCanvas({
         !parts.length ? (
           <img src={frame.url} alt="최초 포스터" style={{ width: "100%" }} />
         ) : (
-          display
+          <>
+          {whole && (
+            <img
+              src={whole}
+              alt="새 글자를 넣은 포스터"
+              draggable={false}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+            />
+          )}
+          {display
             .filter((p) => p.visible)
             .map((p) => (
               <img
@@ -536,15 +608,27 @@ export default function ObjectCanvas({
                   top: (p.y + p.dy / 100) * 100 + "%",
                   width: p.w * 100 + "%",
                   height: p.h * 100 + "%",
-                  opacity: p.opacity,
+                  // 합성본을 보여 주는 동안에도 조각은 투명하게 남아, 끌기 시작하면 바로 조각 화면이 된다.
+                  opacity: whole ? 0 : p.opacity,
                   transform:
                     "rotate(" + p.angle + "deg) scale(" + p.size / 100 + ")",
-                  touchAction: "none",
+                  // 옮길 수 없는 조각 위에서는 손가락으로 화면을 밀 수 있어야 한다.
+                  touchAction: canEdit(p) ? "none" : "auto",
                   pointerEvents: locked ? "none" : "auto",
-                  cursor: "move",
+                  cursor: canEdit(p) ? "move" : "default",
+                  // 저장한 PNG처럼 그림 모양 그대로 한 색을 입힌다. 원래 그림은 상자 밖으로 밀어 감춘다.
+                  ...(p.tint && {
+                    backgroundColor: p.tint,
+                    objectFit: "none" as const,
+                    objectPosition: "-9999px 0",
+                    maskImage: "url(" + JSON.stringify(p.src) + ")",
+                    maskSize: "100% 100%",
+                    maskRepeat: "no-repeat",
+                  }),
                 }}
               />
-            ))
+            ))}
+          </>
         )}
       </div>
     ),
@@ -583,7 +667,7 @@ export default function ObjectCanvas({
   flow.final = ({ template } as Entry)
   return (
     <>
-      <header className={s.bar}>
+      <header className={s.bar + " " + c.bar}>
         <button
           disabled={busy}
           onClick={async () => {
@@ -610,15 +694,11 @@ export default function ObjectCanvas({
           {service ? "← 결과로" : "← 원본 보기"}
         </button>
         <div>
-          <button
-            disabled={!undo.length || locked}
-            onClick={() => {
-              version.current++
-              set(undo.at(-1)!)
-              stack(undo.slice(0, -1))
-            }}
-          >
+          <button disabled={!undo.length || locked} onClick={back}>
             되돌리기
+          </button>
+          <button disabled={!redo.length || locked} onClick={again}>
+            다시 실행
           </button>
           <button
             disabled={!parts.length || busy}
@@ -631,18 +711,38 @@ export default function ObjectCanvas({
       <div className={s.work}>
         <div
           className={s.canvas}
-          style={{ padding: "22px", position: "relative", top: 0 }}
+          style={{ padding: 0, position: "relative", top: 0 }}
         >
-          <div
-            ref={root}
-            style={{
-              width: "min(100%, 51vh)",
-              aspectRatio: frame.width + "/" + frame.height,
-              margin: "auto",
-              position: "relative",
-            }}
-          >
-            <EditorCanvas flow={flow as DesignFlowState} />
+          <div className={c.stage}>
+            <div
+              ref={root}
+              className={c.paper}
+              style={{
+                width: `calc(min(100%, 51vh) * ${zoom / 100})`,
+                aspectRatio: frame.width + "/" + frame.height,
+              }}
+            >
+              <EditorCanvas flow={flow as DesignFlowState} />
+            </div>
+          </div>
+          <div className={c.zoom} role="group" aria-label="화면 크기">
+            <button
+              aria-label="작게 보기"
+              disabled={zoom <= ZOOM.min}
+              onClick={() => magnify(Math.max(ZOOM.min, zoom - ZOOM.step))}
+            >
+              −
+            </button>
+            <button aria-label={`화면 크기 ${zoom}%, 누르면 100%`} onClick={() => magnify(100)}>
+              {zoom}%
+            </button>
+            <button
+              aria-label="크게 보기"
+              disabled={zoom >= ZOOM.max}
+              onClick={() => magnify(Math.min(ZOOM.max, zoom + ZOOM.step))}
+            >
+              +
+            </button>
           </div>
         </div>
         <section className={s.panel}>
@@ -669,70 +769,138 @@ export default function ObjectCanvas({
                     key={p.id}
                     disabled={locked}
                     aria-pressed={p === active}
-                    onClick={() => {
-                      select(p.id)
-                      write("")
-                      agree(false)
-                    }}
+                    onClick={() => choose(p.id)}
                   >
-                    {p.name}
+                    {labelFor(p)}
                     {!p.visible && " · 숨김"}
+                    {p.locked && " · 잠금"}
                   </button>
                 ))}
               </div>
               {active && selected !== "background" && (
                 <fieldset disabled={locked}>
                   <p className={s.help}>
-                    {!reveal[selected] || reveal[selected].verdict === "clear"
+                    {active.locked
+                      ? "잠근 조각이에요. 옮기거나 바꾸거나 지우려면 먼저 잠금을 풀어 주세요."
+                      : isCopy(selected)
+                        ? "복사본이에요. 원래 조각은 그대로 있어요."
+                        : !reveal[selected] || reveal[selected].verdict === "clear"
                       ? "뺀 자리에서 흔적이나 구멍을 찾지 못했어요. 드래그해 보세요."
                       : reveal[selected].verdict === "suspected"
                         ? "옮기거나 숨기면 뺀 자리에 흔적이나 구멍이 보일 수 있어요."
                         : "뺀 자리를 자동으로 확인하지 못했어요. 옮긴 뒤 직접 확인해 주세요."}
                   </p>
-                  <div className={s.tools9}>
-                    <button onClick={() => patch({ visible: !active.visible })}>
+                  <div className={c.tools}>
+                    <button
+                      aria-pressed={!!active.locked}
+                      onClick={() => patch({ locked: active.locked ? undefined : true })}
+                    >
+                      {active.locked ? "잠금 풀기" : "잠그기"}
+                    </button>
+                    <button disabled={active.locked} onClick={() => patch({ visible: !active.visible })}>
                       {active.visible ? "숨김" : "표시"}
                     </button>
-                    <button onClick={() => patch({ angle: active.angle + 15 })}>
-                      15° 회전
+                    <button disabled={active.locked || parts.length >= MAX_PARTS} onClick={copyPart}>
+                      복제
+                    </button>
+                    <button className={c.danger} disabled={active.locked} onClick={remove}>
+                      삭제
                     </button>
                     <button
-                      onClick={() =>
-                        commit([...parts.filter((p) => p !== active), active])
-                      }
+                      disabled={active.locked || index <= 1}
+                      onClick={() => commit(reorder(parts, active, -1))}
+                    >
+                      뒤로
+                    </button>
+                    <button
+                      disabled={active.locked || index === parts.length - 1}
+                      onClick={() => commit(reorder(parts, active, 1))}
+                    >
+                      앞으로
+                    </button>
+                    <button
+                      disabled={active.locked || index === parts.length - 1}
+                      onClick={() => commit(reorder(parts, active, parts.length))}
                     >
                       맨 앞으로
                     </button>
-                    <button
-                      onClick={() => {
-                        commit(parts.filter((p) => p !== active))
-                        select("background")
-                      }}
-                    >
-                      삭제
+                    <button disabled={active.locked} onClick={() => patch({ angle: active.angle + 15 })}>
+                      15° 회전
                     </button>
                   </div>
-                  <label>
-                    크기 {active.size}%{" "}
-                    <input
-                      type="range"
-                      min="50"
-                      max="180"
-                      value={active.size}
-                      onChange={(e) => patch({ size: +e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    {" "}
-                    투명도{" "}
-                    <input
-                      type="range"
-                      value={100 - active.opacity * 100}
-                      onChange={(e) =>
-                        patch({ opacity: 1 - +e.target.value / 100 })
-                      }
-                    />
-                  </label>
+                  <fieldset disabled={active.locked} className={c.adjust}>
+                    <label>
+                      크기 {active.size}%{" "}
+                      <input
+                        type="range"
+                        min="50"
+                        max="180"
+                        value={active.size}
+                        onChange={(e) => slide("size", { size: +e.target.value })}
+                        {...slideEnd}
+                      />
+                    </label>
+                    <label>
+                      투명도{" "}
+                      <input
+                        type="range"
+                        value={100 - active.opacity * 100}
+                        onChange={(e) => slide("opacity", { opacity: 1 - +e.target.value / 100 })}
+                        {...slideEnd}
+                      />
+                    </label>
+                    <div className={c.inks} role="group" aria-label="색 바꾸기">
+                      <span>색</span>
+                      {INKS.map(([name, value]) => (
+                        <button
+                          key={value}
+                          aria-label={name}
+                          title={name}
+                          aria-pressed={active.tint === value}
+                          className={c.ink}
+                          style={{ backgroundColor: value }}
+                          onClick={() => patch({ tint: value })}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        aria-label="다른 색 고르기"
+                        value={active.tint ?? "#000000"}
+                        onChange={(e) => slide("tint", { tint: e.target.value })}
+                        {...slideEnd}
+                      />
+                      <button disabled={!active.tint} onClick={() => patch({ tint: undefined })}>
+                        원래 색
+                      </button>
+                    </div>
+                    {!["price", "title", "condition"].includes(sourceId(selected)) && (
+                      <p className={s.help}>색을 고르면 그림 전체가 한 가지 색으로 칠해져요.</p>
+                    )}
+                    <form
+                      className={c.command}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        runCommand()
+                      }}
+                    >
+                      <input
+                        aria-label="말로 바꾸기"
+                        value={command}
+                        maxLength={40}
+                        placeholder="예) 위로 20, 10% 크게"
+                        onChange={(e) => {
+                          type(e.target.value)
+                          answer("")
+                        }}
+                      />
+                      <button disabled={!command.trim()}>바꾸기</button>
+                    </form>
+                    {commandNote && (
+                      <p className={s.help} role="status">
+                        {commandNote}
+                      </p>
+                    )}
+                  </fieldset>
                 </fieldset>
               )}
               {service && outOfOrder && (
@@ -832,7 +1000,7 @@ export default function ObjectCanvas({
           ) : active && (active.id === "price" || active.id === "title") ? (
             active.visible && (
               <>
-              {service && !locked && (active.edit || service.edits.some((made) => made.part === active.id)) && (
+              {service && !locked && !active.locked && (active.edit || service.edits.some((made) => made.part === active.id)) && (
                 <div className={s.tools9} role="group" aria-label="만들어 둔 글자">
                   {active.edit && (
                     <button
@@ -857,7 +1025,7 @@ export default function ObjectCanvas({
               <TextPanel
                 key={active.id}
                 id={active.id}
-                locked={locked}
+                locked={locked || !!active.locked}
                 replay={replay}
                 service={service}
                 send={async (action, fields) => {
@@ -900,6 +1068,8 @@ export default function ObjectCanvas({
             (!parts.length ||
               (!replay &&
                 active?.visible &&
+                !active.locked &&
+                !isCopy(selected) &&
                 !["product", "logo"].includes(selected))) && (
               <fieldset disabled={locked}>
                 {!!parts.length && (
@@ -964,11 +1134,7 @@ export default function ObjectCanvas({
               <button
                 className={s.primary}
                 disabled={locked || !proofread}
-                onClick={() =>
-                  download(parts, frame, "CLICK-poster.png").catch(() =>
-                    fail("PNG를 만들지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."),
-                  )
-                }
+                onClick={exportPoster}
               >
                 PNG 저장
               </button>
@@ -977,7 +1143,7 @@ export default function ObjectCanvas({
                 disabled={locked}
                 onClick={() => {
                   commit(service.originals)
-                  select("product")
+                  choose("product")
                   setProofread(false)
                 }}
               >

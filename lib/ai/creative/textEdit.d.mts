@@ -24,6 +24,8 @@ export type Wide = {
 export type Checked = {
   value: string
   previous: string | null
+  /** 사용자가 고른 "같은 문구로 다시 만들기"인지 */
+  redraw: boolean
   ghost: { verdict: Verdict }
   hiddenCrop: Bytes
   ratio: number
@@ -36,13 +38,13 @@ export function parseScene(
   text: string,
 ): { version: number; parts: unknown[] }
 export function readScene(base: EditBase, id: TextId, text: string): Promise<Scene>
-export function inspectText(base: EditBase, id: TextId, value: string, scene?: Scene): Promise<Checked>
+export function inspectText(base: EditBase, id: TextId, value: string, scene?: Scene, options?: { redraw?: boolean }): Promise<Checked>
 export function chooseBox(checked: Checked, fit: string, agreed: string): Wide | null
 export function inspectReveal(
   base: EditBase,
 ): Promise<Record<string, { name: string; verdict: Verdict; image?: string }>>
 export function textInput(part: SeparatedPart, boxWidth?: number): Promise<{ image: Bytes; ratio: string }>
-export function textPrompt(id: TextId, value: string, previous: string | null, widened?: boolean): string
+export function textPrompt(id: TextId, value: string, previous: string | null, widened?: boolean, redraw?: boolean): string
 export function placeText(options: {
   raw: Bytes
   base: EditBase
