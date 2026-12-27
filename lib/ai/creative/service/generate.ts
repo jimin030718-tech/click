@@ -8,6 +8,7 @@ import { campaign } from "../campaign.mjs"
 import { createFalQueue, FILE_SECONDS, QueueRejected } from "./falQueue"
 import { editSteps, posterPreview } from "./edit"
 import type { CreativeInput } from "./input"
+import { planFailureReasons } from "./planLog"
 import { ACTIVE_MS, CLAIM_MS, type Job, type Ledger } from "./ledger"
 import { CreativeJobError, type Outcome, type Reason } from "./service"
 import type { CreativeStorage } from "./storage"
@@ -67,6 +68,7 @@ export function createGenerator({
         }, null, 2), { replace: true })
       }
       let copy = input.copy
+      let review: unknown
       let providerId: string | undefined
       // 기획 비용: 부르지 않았거나 공급자가 거절했으면 0, 응답에 금액이 없으면 모름(null)
       const planUsd = () => {
@@ -90,6 +92,7 @@ export function createGenerator({
           send,
           stage: () => {},
           save: (name, value) => {
+            if (name === "review") review = value
             if (audit && ["heliumRaw", "plan", "review"].includes(name)) report[name] = value
           },
           onCopy: (text) => {
@@ -127,6 +130,7 @@ export function createGenerator({
         if (error instanceof CreativeJobError) throw error
         const text = error instanceof Error ? error.message : ""
         const planned = usage.falLlmCostUSD !== undefined
+        if (planned) console.error("creative plan rejected", { reasons: planFailureReasons(review, text) })
         throw new CreativeJobError(planUsd(), !planned ? "provider" : text.includes("직접 지정") ? "copy" :
           text.includes("사실") ? "facts" : "plan")
       }
