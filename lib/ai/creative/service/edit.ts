@@ -53,7 +53,7 @@ type StoredRequest = {
   scene: string
   prompt: string
 }
-type TextOrder = { part: unknown; value: unknown; scene: unknown }
+type TextOrder = { part: unknown; value: unknown; scene: unknown; redraw?: unknown }
 
 const uri = (bytes: Buffer) => "data:image/png;base64," + bytes.toString("base64")
 const text = (value: unknown, limit: number) => (typeof value === "string" ? value.slice(0, limit) : "")
@@ -140,7 +140,16 @@ export async function checkText(storage: CreativeStorage, project: string, layer
     if (selected.locked) throw new InputError("잠금을 풀고 수정해 주세요.")
     if (selected.edit && styleRequest(order.value))
       throw new InputError("스타일은 처음 분리한 그림에서 바꿔요. 원래 그림을 선택한 뒤 요청해 주세요.")
-    const checked = await inspectText(base, part, text(order.value, 80), scene)
+    // "글자가 잘못 그려졌어요"를 고른 경우에만 지금 문구 그대로 다시 만듭니다. 문구는 서버에 저장된 값으로 정합니다.
+    const redraw = order.redraw === "yes"
+    if (redraw && part !== "price" && part !== "title")
+      throw new InputError("가격과 상품명만 같은 문구로 다시 만들 수 있어요.")
+    const typed = text(order.value, 80)
+    const applied = redraw && selected.edit ? await readEdit(storage, project, selected.edit) : null
+    const now = applied && !styleRequest(applied.value) ? applied.value : ""
+    const checked = await inspectText(base, part, redraw ? now : typed, scene, { redraw })
+    if (redraw && typed.trim() && typed.replace(/\s/g, "") !== checked.value.replace(/\s/g, ""))
+      throw new InputError("같은 문구로 다시 만들 때는 문구를 바꿀 수 없어요.")
     return { part: part as TextId, base, sceneText, checked }
   })
 }
@@ -155,10 +164,10 @@ export function agreeText(
     const wide = chooseBox(checked, text(answer.fit, 10), text(answer.agreed, 500))
     if (checked.ghost.verdict !== "clear" && answer.ghostConfirmed !== "yes")
       throw new InputError("숨긴 자리에 이전 글자나 그림이 남아 있지 않은지 먼저 확인해 주세요.")
-    const { value, previous, ratio } = checked
+    const { value, previous, ratio, redraw } = checked
     const request: StoredRequest = {
       id: part, value, previous, ratio, wide: wide && { box: wide.box, align: wide.align }, scene: sceneText,
-      prompt: textPrompt(part, value, previous, wide !== null),
+      prompt: textPrompt(part, value, previous, wide !== null, redraw),
     }
     return { base, request }
   })

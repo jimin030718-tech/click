@@ -345,7 +345,7 @@ export function createCreativeService({
         const layers = await readLayers(storage, poster.project)
         if (!layers) return deny("not-found")
         const agreed = await agreeText(await checkText(storage, poster.project, layers, {
-          part: body.part, value: body.value, scene: body.scene,
+          part: body.part, value: body.value, scene: body.scene, redraw: body.redraw,
         }), { fit: body.fit, agreed: body.agreed, ghostConfirmed: body.ghostConfirmed })
         return service.start(request, { kind: "text", key, parentId: poster.id }, generator.submitText(agreed))
       }),
@@ -362,7 +362,7 @@ export function createCreativeService({
         const layers = await readLayers(storage, poster.project)
         if (!layers) return deny("not-found")
         const { checked } = await checkText(storage, poster.project, layers, {
-          part: body.part, value: body.value, scene: body.scene,
+          part: body.part, value: body.value, scene: body.scene, redraw: body.redraw,
         })
         const { value, previous, ghost, ratio, wide, hiddenCrop } = checked
         return {

@@ -1,0 +1,29 @@
+/* 포스터 조각 편집 버튼 (ObjectCanvas 전용). 색과 테두리 값은 poster.module.css의 .root 변수를 씁니다. */
+.bar{flex-wrap:wrap}
+.bar button{white-space:nowrap}
+
+/* 확대하면 이 틀 안에서만 밀어 봅니다. 화면 전체는 옆으로 밀리지 않습니다. */
+.stage{max-height:min(76vh,820px);overflow:auto;padding:22px;overscroll-behavior:contain}
+.paper{position:relative;margin:auto}
+.zoom{display:flex;justify-content:center;gap:4px;padding:6px 0 12px}
+.stage+.zoom button{min-width:48px;padding:0 12px;border-radius:10px;background:white;font-variant-numeric:tabular-nums}
+
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.tools button,.inks button:not(.ink),.command button{min-width:0;padding:0 8px;border-radius:10px;background:#f1f4f3;font-size:14px;white-space:nowrap}
+.tools button[aria-pressed=true]{background:var(--accent);color:white}
+.tools .danger{color:#943617}
+
+.adjust label{display:block;font-size:15px}
+.inks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 12px;font-size:15px}
+.inks .ink{flex:none;width:44px;border-radius:50%;border:1px solid var(--stroke)}
+.inks .ink[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
+.inks input{flex:none;width:44px;height:44px;padding:4px;border:1px solid var(--stroke);border-radius:10px;background:white;cursor:pointer}
+.command{display:flex;gap:8px;margin:4px 0 8px}
+.command input{flex:1;min-width:0;min-height:44px;padding:0 13px;border:1px solid var(--stroke);border-radius:10px;background:#fafaf9;font-size:16px}
+.command button{flex:none;padding:0 16px}
+
+@media(max-width:520px){
+ .stage{max-height:62svh;padding:14px}
+ .tools{gap:6px}
+ .tools button{padding:0 4px}
+}
